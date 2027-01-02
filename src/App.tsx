@@ -335,11 +335,11 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0A192F] pb-14">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-2.5">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
           <img
             src="/logo-turnocerto.png"
             alt="TurnoCerto — Radar de Horários"
-            className="h-10 sm:h-11 w-auto object-contain"
+            className="h-12 sm:h-14 w-auto object-contain"
           />
 
           <nav className="flex rounded-2xl bg-slate-100 p-1 border border-slate-200/70">
