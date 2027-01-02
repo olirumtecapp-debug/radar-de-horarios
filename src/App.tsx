@@ -387,14 +387,14 @@ export default function App() {
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#F8FAFC] text-[#0A192F] pb-14">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2.5">
+        <div className="mx-auto flex max-w-4xl flex-col sm:flex-row items-center sm:justify-between gap-2.5 px-3 sm:px-4 py-3">
           <img
             src="/logo-turnocerto.png"
             alt="TurnoCerto — Radar de Horários"
-            className="h-9 sm:h-13 md:h-14 w-auto max-w-[140px] sm:max-w-none object-contain shrink-0"
+            className="h-14 sm:h-16 md:h-20 w-auto object-contain shrink-0"
           />
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex w-full sm:w-auto items-center justify-center sm:justify-end gap-2 shrink-0">
             {!isStandalone && (
               <button
                 type="button"
