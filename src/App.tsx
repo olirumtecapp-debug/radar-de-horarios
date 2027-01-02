@@ -385,52 +385,52 @@ export default function App() {
   }, [realHistory, historyFilter]);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0A192F] pb-14">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#F8FAFC] text-[#0A192F] pb-14">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2.5">
           <img
             src="/logo-turnocerto.png"
             alt="TurnoCerto — Radar de Horários"
-            className="h-12 sm:h-14 w-auto object-contain"
+            className="h-9 sm:h-13 md:h-14 w-auto max-w-[140px] sm:max-w-none object-contain shrink-0"
           />
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {!isStandalone && (
               <button
                 type="button"
                 onClick={handleInstallClick}
-                className="flex items-center gap-1.5 rounded-xl border border-[#00C86B]/40 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-[#0E9F6E] hover:bg-[#00C86B] hover:text-white transition"
+                className="flex items-center gap-1 rounded-xl border border-[#00C86B]/40 bg-emerald-50 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-extrabold text-[#0E9F6E] hover:bg-[#00C86B] hover:text-white transition"
                 title="Instalar TurnoCerto no celular"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden sm:inline">Instalar App</span>
                 <span className="sm:hidden">Instalar</span>
               </button>
             )}
 
-            <nav className="flex rounded-2xl bg-slate-100 p-1 border border-slate-200/70">
+            <nav className="flex rounded-2xl bg-slate-100 p-0.5 sm:p-1 border border-slate-200/70">
               <button
                 type="button"
                 onClick={() => setTab('radar')}
-                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                className={`flex items-center gap-1 rounded-xl px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold transition ${
                   tab === 'radar'
                     ? 'bg-[#00C86B] text-white shadow-sm'
                     : 'text-[#5A6B7C] hover:text-[#0A192F]'
                 }`}
               >
-                <Clock className="h-3.5 w-3.5" />
+                <Clock className="h-3.5 w-3.5 shrink-0" />
                 Radar
               </button>
               <button
                 type="button"
                 onClick={() => setTab('historico')}
-                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                className={`flex items-center gap-1 rounded-xl px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold transition ${
                   tab === 'historico'
                     ? 'bg-[#00C86B] text-white shadow-sm'
                     : 'text-[#5A6B7C] hover:text-[#0A192F]'
                 }`}
               >
-                <History className="h-3.5 w-3.5" />
+                <History className="h-3.5 w-3.5 shrink-0" />
                 Histórico
               </button>
             </nav>
@@ -600,7 +600,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="mx-auto max-w-4xl px-4 pt-5 space-y-5">
+      <main className="mx-auto w-full max-w-4xl px-3 sm:px-4 pt-4 sm:pt-5 space-y-4 sm:space-y-5 overflow-x-hidden">
         {tab === 'radar' ? (
           <>
             {savedRegions.length > 0 && (
@@ -711,7 +711,7 @@ export default function App() {
                   Bairro (toque em "+" para ir somando bairros de várias cidades)
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2.5">
-                  <div className="relative flex flex-1 gap-2">
+                  <div className="relative flex flex-1 min-w-0 gap-2">
                     <input
                       type="text"
                       value={neighborhoodInput}
@@ -729,7 +729,7 @@ export default function App() {
                         }
                       }}
                       placeholder="Digite um bairro (ex: Vila São Pedro, Centro...)"
-                      className="flex-1 rounded-2xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 text-sm font-medium text-[#0A192F] placeholder-[#5A6B7C]/70 focus:border-[#00C86B] focus:bg-white focus:outline-none"
+                      className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-[#F8FAFC] px-3.5 sm:px-4 py-3 text-sm font-medium text-[#0A192F] placeholder-[#5A6B7C]/70 focus:border-[#00C86B] focus:bg-white focus:outline-none"
                     />
                     {showNeighborhoodDropdown && neighborhoodSuggestions.length > 0 && (
                       <div className="absolute left-0 right-14 top-full z-40 mt-1 max-h-52 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
