@@ -3,8 +3,11 @@ import {
   AlertTriangle,
   Bookmark,
   Calendar,
+  ChevronDown,
+  ChevronUp,
   Clock,
   CloudRain,
+  Compass,
   History,
   MapPin,
   Plus,
@@ -16,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   analyzeDemand,
+  detectCurrentBrazilPeriod,
   getAnalysisHistory,
   getRealHistoryEntries,
   getSavedRegions,
@@ -62,18 +66,16 @@ const LEVEL_STYLES: Record<
 };
 
 export default function App() {
+  const autoPeriod = useMemo(() => detectCurrentBrazilPeriod(), []);
   const [tab, setTab] = useState<'radar' | 'historico'>('radar');
 
-  const [city, setCity] = useState('São Bernardo do Campo - ABC');
+  const [quickQuery, setQuickQuery] = useState('Baeta Neves, São Bernardo do Campo');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
   const [neighborhoodInput, setNeighborhoodInput] = useState('');
-  const [neighborhoods, setNeighborhoods] = useState<string[]>([
-    'Centro',
-    'Baeta Neves',
-    'Jardim do Mar',
-    'Rudge Ramos',
-  ]);
-  const [scenario, setScenario] = useState<DayScenario>('dia_util');
-  const [lowDemandSeason, setLowDemandSeason] = useState<boolean>(true);
+  const [neighborhoods, setNeighborhoods] = useState<string[]>([]);
+  const [scenario, setScenario] = useState<DayScenario>(autoPeriod.scenario);
+  const [lowDemandSeason, setLowDemandSeason] = useState<boolean>(autoPeriod.lowDemandSeason);
   const [localEvent, setLocalEvent] = useState('');
 
   const [loading, setLoading] = useState(false);
@@ -103,15 +105,28 @@ export default function App() {
     setNeighborhoods((prev) => prev.filter((b) => b !== name));
   }
 
+  function resolveCityAndNeighborhoods(): { city: string; list: string[] } {
+    const raw = quickQuery.trim();
+    if (neighborhoods.length > 0) {
+      return { city: raw, list: neighborhoods };
+    }
+    const parts = raw.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      return { city: parts.slice(1).join(', '), list: [parts[0]] };
+    }
+    return { city: raw, list: [raw] };
+  }
+
   async function handleAnalyze(e?: React.FormEvent, forceRefresh = false) {
     e?.preventDefault();
-    if (!city.trim()) return;
+    if (!quickQuery.trim()) return;
     setLoading(true);
     try {
+      const { city, list } = resolveCityAndNeighborhoods();
       const data = await analyzeDemand(
         {
-          city: city.trim(),
-          neighborhoods,
+          city,
+          neighborhoods: list,
           scenario,
           lowDemandSeason,
           localEvent: localEvent.trim() || undefined,
@@ -128,14 +143,19 @@ export default function App() {
   }
 
   function handleSaveRegion() {
-    if (!city.trim()) return;
-    const updated = saveRegionFavorite(city, neighborhoods);
+    if (!quickQuery.trim()) return;
+    const { city, list } = resolveCityAndNeighborhoods();
+    const updated = saveRegionFavorite(city, list);
     setSavedRegions(updated);
     showToast('Região salva nos favoritos!');
   }
 
   function handleLoadRegion(reg: SavedRegion) {
-    setCity(reg.city);
+    setQuickQuery(
+      reg.neighborhoods.length > 0 && reg.neighborhoods[0] !== reg.city
+        ? `${reg.neighborhoods[0]}, ${reg.city}`
+        : reg.city
+    );
     setNeighborhoods(reg.neighborhoods);
     setTab('radar');
     showToast(`Região "${reg.city}" carregada.`);
@@ -155,7 +175,6 @@ export default function App() {
     showToast(
       `Horário ${hour.toString().padStart(2, '0')}h calibrado como "${LEVEL_STYLES[actualLevel].label}"!`
     );
-    // Re-analisa usando o histórico real recém-salvo
     const refreshed = await analyzeDemand(
       {
         city: result.city,
@@ -199,17 +218,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0F172A] text-slate-100 pb-14">
-      {/* Header */}
       <header className="sticky top-0 z-30 border-b border-slate-800 bg-[#0A192F]/95 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-white px-2.5 py-1 shadow-sm">
-              <img
-                src="/logo-turnocerto.png"
-                alt="TurnoCerto — Radar de Horários"
-                className="h-9 w-auto object-contain"
-              />
-            </div>
+          <div className="rounded-xl bg-white px-2.5 py-1 shadow-sm">
+            <img
+              src="/logo-turnocerto.png"
+              alt="TurnoCerto — Radar de Horários"
+              className="h-9 w-auto object-contain"
+            />
           </div>
 
           <nav className="flex rounded-xl bg-[#1E293B] p-1 border border-slate-700/70">
@@ -250,7 +266,6 @@ export default function App() {
       <main className="mx-auto max-w-4xl px-4 pt-5 space-y-5">
         {tab === 'radar' ? (
           <>
-            {/* Favoritos rápidos */}
             {savedRegions.length > 0 && (
               <section className="rounded-2xl border border-slate-800 bg-[#1E293B]/70 p-3.5">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#5A6B7C]">
@@ -267,7 +282,7 @@ export default function App() {
                         onClick={() => handleLoadRegion(reg)}
                         className="font-medium text-slate-200 hover:text-[#00C86B]"
                       >
-                        {reg.city} ({reg.neighborhoods.length})
+                        {reg.neighborhoods[0] || reg.city} • {reg.city}
                       </button>
                       <button
                         type="button"
@@ -283,183 +298,193 @@ export default function App() {
               </section>
             )}
 
-            {/* Formulário de Pesquisa */}
+            {/* Busca Ultra-Rápida (1 campo + 1 clique) */}
             <form
               onSubmit={(e) => handleAnalyze(e, false)}
-              className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 sm:p-5 space-y-4 shadow-lg"
+              className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 sm:p-5 space-y-3.5 shadow-lg"
             >
-              <div className="flex items-center justify-between gap-2">
-                <h1 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <MapPin className="h-5 w-5 text-[#00C86B]" />
-                  Estudar Região e Melhores Horários
-                </h1>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h1 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                    <MapPin className="h-5 w-5 text-[#00C86B]" />
+                    Onde você quer rodar?
+                  </h1>
+                  <p className="text-xs text-[#00C86B] font-medium mt-0.5">
+                    Detectado hoje: {autoPeriod.periodLabel}
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={handleSaveRegion}
                   className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-[#00C86B] hover:text-[#00C86B] transition"
                 >
                   <Bookmark className="h-3.5 w-3.5" />
-                  Salvar Região
+                  Salvar
                 </button>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-                    Cidade / Região principal
-                  </label>
-                  <input
-                    type="text"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Ex: São Bernardo do Campo - ABC"
-                    className="w-full rounded-xl border border-slate-700 bg-[#0F172A] px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#00C86B] focus:outline-none"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-                    Cenário do dia
-                  </label>
-                  <select
-                    value={scenario}
-                    onChange={(e) => setScenario(e.target.value as DayScenario)}
-                    className="w-full rounded-xl border border-slate-700 bg-[#0F172A] px-3.5 py-2.5 text-sm text-white focus:border-[#00C86B] focus:outline-none"
-                  >
-                    {Object.entries(SCENARIO_LABELS).map(([k, label]) => (
-                      <option key={k} value={k}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  value={quickQuery}
+                  onChange={(e) => setQuickQuery(e.target.value)}
+                  placeholder="Ex: Baeta Neves, São Bernardo ou Jd. Petroni"
+                  className="flex-1 rounded-xl border border-slate-700 bg-[#0F172A] px-3.5 py-3 text-sm text-white placeholder-slate-500 focus:border-[#00C86B] focus:outline-none"
+                  required
+                />
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-[#00C86B] px-5 py-3 text-sm font-bold text-[#0A192F] hover:bg-[#0E9F6E] hover:text-white transition disabled:opacity-60 shrink-0"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  {loading ? 'Analisando...' : 'Ver Melhores Horários'}
+                </button>
               </div>
 
-              {/* Bairros chips */}
+              {/* Ajuste rápido opcional (recolhido por padrão para agilidade) */}
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-                  Bairros ao redor (digite e aperte Enter ou "+")
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={neighborhoodInput}
-                    onChange={(e) => setNeighborhoodInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        addNeighborhood();
-                      }
-                    }}
-                    placeholder="Ex: Baeta Neves, Centro, Rudge Ramos..."
-                    className="flex-1 rounded-xl border border-slate-700 bg-[#0F172A] px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-[#00C86B] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={addNeighborhood}
-                    className="flex items-center justify-center rounded-xl bg-[#0E9F6E] px-3.5 py-2 text-white hover:bg-[#00C86B] hover:text-[#0A192F] transition"
-                    aria-label="Adicionar bairro"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
-                </div>
-                {neighborhoods.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {neighborhoods.map((b) => (
-                      <span
-                        key={b}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#00C86B]/30 bg-[#00C86B]/10 px-3 py-1 text-xs font-medium text-[#00C86B]"
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition"
+                >
+                  {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                  {showAdvanced
+                    ? 'Ocultar ajustes opcionais'
+                    : 'Ajustar cenário, bairros extras ou evento (opcional)'}
+                </button>
+
+                {showAdvanced && (
+                  <div className="mt-3 pt-3 border-t border-slate-800 space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-300">
+                          Cenário do dia
+                        </label>
+                        <select
+                          value={scenario}
+                          onChange={(e) => setScenario(e.target.value as DayScenario)}
+                          className="w-full rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2.5 text-sm text-white focus:border-[#00C86B] focus:outline-none"
+                        >
+                          {Object.entries(SCENARIO_LABELS).map(([k, label]) => (
+                            <option key={k} value={k}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setLowDemandSeason((v) => !v)}
+                        className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition ${
+                          lowDemandSeason
+                            ? 'border-[#FFA000]/60 bg-[#FFA000]/10 text-[#FFA000]'
+                            : 'border-slate-700 bg-[#0F172A] text-slate-300'
+                        }`}
                       >
-                        {b}
+                        <div className="flex items-center gap-2">
+                          <TrendingDown className="h-4 w-4 shrink-0" />
+                          <div>
+                            <p className="text-xs font-bold">Modo Baixa Demanda</p>
+                            <p className="text-[11px] opacity-80">Pós-festas / férias</p>
+                          </div>
+                        </div>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            lowDemandSeason ? 'bg-[#FFA000] text-[#0A192F]' : 'bg-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {lowDemandSeason ? 'Ativo' : 'Off'}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-300">
+                        Bairros extras ao redor (opcional)
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={neighborhoodInput}
+                          onChange={(e) => setNeighborhoodInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              addNeighborhood();
+                            }
+                          }}
+                          placeholder="Ex: Jd. Petroni, Centro, Rudge Ramos..."
+                          className="flex-1 rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-[#00C86B] focus:outline-none"
+                        />
                         <button
                           type="button"
-                          onClick={() => removeNeighborhood(b)}
-                          className="hover:text-white"
-                          aria-label={`Remover ${b}`}
+                          onClick={addNeighborhood}
+                          className="flex items-center justify-center rounded-xl bg-[#0E9F6E] px-3 py-2 text-white hover:bg-[#00C86B] hover:text-[#0A192F] transition"
+                          aria-label="Adicionar bairro"
                         >
-                          <X className="h-3 w-3" />
+                          <Plus className="h-4 w-4" />
                         </button>
-                      </span>
-                    ))}
+                      </div>
+                      {neighborhoods.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {neighborhoods.map((b) => (
+                            <span
+                              key={b}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#00C86B]/30 bg-[#00C86B]/10 px-2.5 py-1 text-xs font-medium text-[#00C86B]"
+                            >
+                              {b}
+                              <button type="button" onClick={() => removeNeighborhood(b)}>
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      value={localEvent}
+                      onChange={(e) => setLocalEvent(e.target.value)}
+                      placeholder="Evento ou observação local (ex: show, chuva forte, comércio fecha cedo)"
+                      className="w-full rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#00C86B] focus:outline-none"
+                    />
                   </div>
                 )}
               </div>
-
-              {/* Modo Baixa Demanda + Evento */}
-              <div className="grid gap-3 sm:grid-cols-2 items-center">
-                <button
-                  type="button"
-                  onClick={() => setLowDemandSeason((v) => !v)}
-                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition ${
-                    lowDemandSeason
-                      ? 'border-[#FFA000]/60 bg-[#FFA000]/10 text-[#FFA000]'
-                      : 'border-slate-700 bg-[#0F172A] text-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <TrendingDown className="h-4 w-4 shrink-0" />
-                    <div>
-                      <p className="text-xs font-bold">Período de Baixa Demanda</p>
-                      <p className="text-[11px] opacity-80">
-                        Semana fraca / pós-festas (evita rodar vazio)
-                      </p>
-                    </div>
-                  </div>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                      lowDemandSeason ? 'bg-[#FFA000] text-[#0A192F]' : 'bg-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {lowDemandSeason ? 'Ativo' : 'Off'}
-                  </span>
-                </button>
-
-                <div>
-                  <input
-                    type="text"
-                    value={localEvent}
-                    onChange={(e) => setLocalEvent(e.target.value)}
-                    placeholder="Evento ou obs. local (ex: show, chuva, comércio fecha cedo)"
-                    className="w-full rounded-xl border border-slate-700 bg-[#0F172A] px-3.5 py-3 text-sm text-white placeholder-slate-500 focus:border-[#00C86B] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#00C86B] px-5 py-3 text-sm font-bold text-[#0A192F] hover:bg-[#0E9F6E] hover:text-white transition disabled:opacity-60"
-              >
-                <Sparkles className="h-4 w-4" />
-                {loading ? 'Analisando região e clima...' : 'Analisar Melhores Horários'}
-              </button>
             </form>
 
-            {/* Resultados */}
             {result && (
               <div className="space-y-5">
-                {/* Aviso de transparência fixo */}
                 <div className="flex items-start gap-2.5 rounded-2xl border border-[#FFA000]/30 bg-[#FFA000]/10 p-3.5 text-xs text-amber-200">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-[#FFA000] mt-0.5" />
                   <p>
-                    Expectativa estimada com base em padrões regionais e perfil do dia. Não
-                    representa dados em tempo real nem garantia oficial de aplicativos como 99 ou
-                    Uber.
+                    Expectativa estimada com base em polos reais mapeados na região, calendário do
+                    período, clima e seu histórico. Não representa dados oficiais em tempo real de
+                    99 ou Uber.
                   </p>
                 </div>
 
-                {/* Resumo de Ouro + Clima */}
-                <section className="rounded-2xl border border-[#00C86B]/30 bg-[#1E293B] p-4 space-y-2">
+                {/* Resumo + Mapa Real + Clima */}
+                <section className="rounded-2xl border border-[#00C86B]/30 bg-[#1E293B] p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-[#00C86B]">
-                      {result.city} • {SCENARIO_LABELS[result.scenario]}
+                      {result.neighborhoods.join(', ')} • {result.periodLabel || SCENARIO_LABELS[result.scenario]}
                     </span>
                     <span className="rounded-full bg-[#0F172A] px-2.5 py-0.5 text-[11px] text-slate-300 border border-slate-700">
-                      {result.source === 'ia_gemini' ? 'IA Gemini + Clima' : 'Motor Local + Clima'}
+                      {result.source === 'ia_gemini' ? 'IA + Mapa Real + Clima' : 'Mapa Real + Clima'}
                     </span>
                   </div>
                   <p className="text-sm sm:text-base font-bold text-white">{result.goldenSummary}</p>
+                  {result.realPolesSummary && (
+                    <p className="flex items-start gap-1.5 text-xs text-emerald-300">
+                      <Compass className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                      <span>{result.realPolesSummary}</span>
+                    </p>
+                  )}
                   {result.weatherSummary && (
                     <p className="flex items-center gap-1.5 text-xs text-sky-300">
                       <CloudRain className="h-3.5 w-3.5 shrink-0" />
@@ -468,7 +493,7 @@ export default function App() {
                   )}
                 </section>
 
-                {/* Grade Hora a Hora (00h–23h) */}
+                {/* Grade Hora a Hora */}
                 <section className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-bold text-white">
@@ -538,10 +563,9 @@ export default function App() {
                         Dica: {selectedHour.tip}
                       </p>
 
-                      {/* Calibração rápida pelo motorista */}
                       <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] text-slate-400">
-                          Como foi esse horário na prática? (salva no seu histórico da região):
+                          Como foi esse horário na prática? (salva no seu histórico):
                         </span>
                         <div className="flex gap-1.5">
                           {(['alta', 'moderada', 'baixa'] as DemandLevel[]).map((lvl) => (
@@ -560,7 +584,7 @@ export default function App() {
                   )}
                 </section>
 
-                {/* Linha do tempo por janelas */}
+                {/* Janelas */}
                 <section className="grid gap-3 sm:grid-cols-2">
                   {result.windows.map((w) => {
                     const st = LEVEL_STYLES[w.level];
@@ -586,9 +610,7 @@ export default function App() {
 
                 {/* Resumo estratégico dos bairros */}
                 <section className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 space-y-3">
-                  <h2 className="text-sm font-bold text-white">
-                    Estratégia por Bairro Informado
-                  </h2>
+                  <h2 className="text-sm font-bold text-white">Estratégia por Bairro</h2>
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {result.neighborhoodInsights.map((b) => (
                       <div
@@ -611,15 +633,12 @@ export default function App() {
             )}
           </>
         ) : (
-          /* Aba Histórico por Região */
           <div className="space-y-5">
             <section className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
-                  <History className="h-5 w-5 text-[#00C86B]" />
-                  Histórico de Melhores Horários por Região
-                </h2>
-              </div>
+              <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <History className="h-5 w-5 text-[#00C86B]" />
+                Histórico de Melhores Horários por Região
+              </h2>
               <div className="relative">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
@@ -632,7 +651,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* Calibrações reais por hora */}
             <section className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-white">
@@ -654,8 +672,8 @@ export default function App() {
 
               {filteredRealHistory.length === 0 ? (
                 <p className="text-xs text-slate-400">
-                  Nenhum registro real ainda. Na aba Radar, toque em qualquer hora (ex: 18h) e
-                  marque se foi Alta, Moderada ou Baixa para ensinar o sistema sobre sua região.
+                  Nenhum registro real ainda. Na aba Radar, toque em qualquer hora e marque se foi
+                  Alta, Moderada ou Baixa para ensinar o sistema sobre sua região.
                 </p>
               ) : (
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -688,7 +706,6 @@ export default function App() {
               )}
             </section>
 
-            {/* Análises consultadas */}
             <section className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 space-y-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Calendar className="h-4 w-4 text-[#00C86B]" />
@@ -707,12 +724,11 @@ export default function App() {
                     >
                       <div className="space-y-1">
                         <p className="text-sm font-bold text-white">
-                          {item.city}{' '}
+                          {item.neighborhoods.join(', ')}{' '}
                           <span className="text-xs font-normal text-slate-400">
-                            ({SCENARIO_LABELS[item.scenario]})
+                            ({item.city} • {SCENARIO_LABELS[item.scenario]})
                           </span>
                         </p>
-                        <p className="text-xs text-slate-400">{item.neighborhoods.join(', ')}</p>
                         <p className="text-xs text-[#00C86B] font-semibold">
                           Melhores janelas: {item.bestWindows.join(' • ')}
                         </p>
@@ -720,7 +736,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          setCity(item.city);
+                          setQuickQuery(`${item.neighborhoods[0] || item.city}, ${item.city}`);
                           setNeighborhoods(item.neighborhoods);
                           setScenario(item.scenario);
                           setLowDemandSeason(item.lowDemandSeason);

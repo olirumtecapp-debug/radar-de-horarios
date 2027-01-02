@@ -6,12 +6,13 @@ import {
   DemandLevel,
   HourlySlot,
   NeighborhoodInsight,
+  RealPolesCounts,
   RegionHistoryEntry,
   SavedRegion,
   TimeWindowBlock,
 } from '../types/demand';
 
-const CACHE_PREFIX = 'tc_cache_v1_';
+const CACHE_PREFIX = 'tc_cache_v2_';
 const SAVED_REGIONS_KEY = 'tc_saved_regions_v1';
 const REAL_HISTORY_KEY = 'tc_real_history_v1';
 const ANALYSIS_HISTORY_KEY = 'tc_analysis_history_v1';
@@ -24,6 +25,52 @@ export const SCENARIO_LABELS: Record<DayScenario, string> = {
   feriado: 'Feriado',
   vespera_festividade: 'Véspera de feriado / Festividade',
 };
+
+export interface AutoPeriodContext {
+  scenario: DayScenario;
+  lowDemandSeason: boolean;
+  isSchoolBreak: boolean;
+  periodLabel: string;
+}
+
+export function detectCurrentBrazilPeriod(now = new Date()): AutoPeriodContext {
+  const day = now.getDay(); // 0=Dom .. 6=Sab
+  const month = now.getMonth() + 1; // 1..12
+  const date = now.getDate();
+
+  let scenario: DayScenario = 'dia_util';
+  if (day === 5) scenario = 'sexta';
+  else if (day === 6) scenario = 'sabado';
+  else if (day === 0) scenario = 'domingo';
+
+  // Feriados nacionais fixos principais
+  const mmdd = `${month.toString().padStart(2, '0')}-${date.toString().padStart(2, '0')}`;
+  if (['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'].includes(mmdd)) {
+    scenario = 'feriado';
+  } else if (['12-24', '12-31'].includes(mmdd)) {
+    scenario = 'vespera_festividade';
+  }
+
+  const isPostHoliday = month === 1 && date <= 15;
+  const isSchoolBreak = (month === 1 && date <= 25) || month === 7 || (month === 12 && date >= 18);
+  const isPaydayWeek = date >= 4 && date <= 10;
+
+  let periodLabel = SCENARIO_LABELS[scenario];
+  if (isPostHoliday) {
+    periodLabel = `${SCENARIO_LABELS[scenario]} • Pós-festas / Férias escolares`;
+  } else if (isSchoolBreak) {
+    periodLabel = `${SCENARIO_LABELS[scenario]} • Férias escolares`;
+  } else if (isPaydayWeek) {
+    periodLabel = `${SCENARIO_LABELS[scenario]} • Semana de pagamento`;
+  }
+
+  return {
+    scenario,
+    lowDemandSeason: isPostHoliday,
+    isSchoolBreak,
+    periodLabel,
+  };
+}
 
 export function normalizeRegionKey(city: string, neighborhoods: string[]): string {
   const c = city.trim().toLowerCase();
@@ -41,6 +88,21 @@ function levelToScore(level: DemandLevel): number {
   if (level === 'alta') return 82;
   if (level === 'moderada') return 55;
   return 26;
+}
+
+function summarizeRealPoles(poles?: RealPolesCounts | null, isSchoolBreak = false): string | undefined {
+  if (!poles) return undefined;
+  const parts: string[] = [];
+  if (poles.hospitals > 0) parts.push(`${poles.hospitals} hospitais/clínicas`);
+  if (poles.commerce > 0) parts.push(`${poles.commerce} mercados/shoppings`);
+  if (poles.nightlife > 0) parts.push(`${poles.nightlife} bares/restaurantes`);
+  if (poles.transit > 0) parts.push(`${poles.transit} terminais`);
+  if (poles.education > 0) {
+    parts.push(`${poles.education} escolas/faculdades${isSchoolBreak ? ' (em férias)' : ''}`);
+  }
+  if (parts.length === 0) return undefined;
+  const sample = poles.sampleNames.length > 0 ? ` (${poles.sampleNames.slice(0, 3).join(', ')})` : '';
+  return `Mapa real num raio de 2 km: ${parts.join(', ')}${sample}.`;
 }
 
 function classifyNeighborhood(name: string): {
@@ -82,12 +144,12 @@ function classifyNeighborhood(name: string): {
       tip: 'Ótimo ponto de resgate em horários de baixa demanda para não ficar parado no vazio.',
     };
   }
-  if (/jardim|vila|parque|planalto|assunção|nova petrópolis|campestre|santa paula/.test(n)) {
+  if (/jardim|jd\.?|vila|parque|planalto|assunção|nova petrópolis|campestre|santa paula|petroni/.test(n)) {
     return {
       tag: 'residencial',
       bestPeriod: 'Manhã / Tarde',
       profile: 'Bairro residencial / misto',
-      tip: 'Bom para primeiras corridas da manhã (06h–08h30) indo em direção ao centro ou estação.',
+      tip: 'Bom para primeiras corridas da manhã (06h–08h30) e retorno fim de tarde.',
     };
   }
   return {
@@ -106,7 +168,7 @@ async function fetchCityWeather(city: string): Promise<{ summary?: string; rainB
   const rainByHour: HourlyRainMap = {};
   try {
     const geoRes = await fetch(
-      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city.split('-')[0].trim())}&count=1&language=pt&format=json`
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city.split(',')[0].split('-')[0].trim())}&count=1&language=pt&format=json`
     );
     if (!geoRes.ok) return { rainByHour };
     const geo = await geoRes.json();
@@ -135,8 +197,8 @@ async function fetchCityWeather(city: string): Promise<{ summary?: string; rainB
 
     const summary =
       rainyHours > 0
-        ? `Previsão de chuva hoje em ${loc.name} (${rainyHours}h com precipitação, pico ${maxRain.toFixed(1)} mm/h) — tende a elevar chamados.`
-        : `Tempo firme previsto em ${loc.name} hoje — demanda segue padrão normal dos horários.`;
+        ? `Chuva prevista hoje em ${loc.name} (${rainyHours}h com precipitação, pico ${maxRain.toFixed(1)} mm/h) — tende a elevar chamados.`
+        : `Tempo firme hoje em ${loc.name} — demanda segue padrão normal dos horários.`;
 
     return { summary, rainByHour };
   } catch {
@@ -167,75 +229,92 @@ function buildLocalReasonAndTip(
   scenario: DayScenario,
   lowDemandSeason: boolean,
   rainMm: number,
-  mainArea: string
+  mainArea: string,
+  poles?: RealPolesCounts | null
 ): { reason: string; tip: string } {
   const rainBoost = rainMm >= 0.4 ? ' Chuva prevista reforça os chamados.' : '';
+  const hasCommerce = (poles?.commerce ?? 0) > 0;
+  const hasNight = (poles?.nightlife ?? 0) >= 4;
+  const hasHosp = (poles?.hospitals ?? 0) > 0;
+
   if (hour >= 6 && hour <= 9) {
     if (scenario === 'domingo' || scenario === 'feriado') {
       return {
         reason: `Manhã mais lenta de ${SCENARIO_LABELS[scenario].toLowerCase()}.${rainBoost}`,
-        tip: 'Evite rodar vazio; aguarde próximo a padarias, hospitais ou terminais.',
+        tip: hasHosp
+          ? 'Fique próximo a hospitais/UPAs, padarias ou terminais em vez de rodar vazio.'
+          : 'Evite rodar vazio; aguarde próximo a padarias ou pontos de ônibus.',
       };
     }
     return {
-      reason: `Saída residencial para trabalho, escolas e conexões.${rainBoost}`,
-      tip: `Foque nos bairros residenciais de ${mainArea} puxando corridas para centros e estações.`,
+      reason: lowDemandSeason
+        ? `Saída para trabalho reduzida pelas férias escolares em ${mainArea}.${rainBoost}`
+        : `Saída residencial para trabalho, escolas e conexões.${rainBoost}`,
+      tip: `Foque nos pontos residenciais de ${mainArea} puxando corridas para centros e estações.`,
     };
   }
   if (hour >= 10 && hour <= 15) {
     if (level === 'baixa') {
       return {
         reason: lowDemandSeason
-          ? `Vale forte de baixa demanda no meio do dia.${rainBoost}`
+          ? `Vale forte de baixa demanda pós-festas no meio do dia.${rainBoost}`
           : `Horário entre-picos com maior oferta de carros na rua.${rainBoost}`,
-        tip: 'Melhor pausar para almoço/descanso ou ficar parado perto de shopping/supermercado.',
+        tip: hasCommerce
+          ? 'Fique parado perto de supermercados/shoppings ou faça pausa para almoço.'
+          : 'Melhor pausar para almoço/descanso para não gastar combustível à toa.',
       };
     }
     return {
-      reason: `Movimento de almoço, comércio e deslocamentos curtos.${rainBoost}`,
-      tip: 'Priorize corredores comerciais e shoppings para evitar deslocamento vazio.',
+      reason: hasCommerce
+        ? `Movimento de compras, mercados e almoço na região.${rainBoost}`
+        : `Movimento de almoço e deslocamentos curtos.${rainBoost}`,
+      tip: 'Priorize corredores comerciais e supermercados para evitar deslocamento vazio.',
     };
   }
   if (hour >= 16 && hour <= 21) {
     return {
       reason:
         scenario === 'sabado' || scenario === 'sexta'
-          ? `Troca de turno + saída para lazer, bares e shoppings.${rainBoost}`
-          : `Pico de retorno do trabalho, faculdades e comércio.${rainBoost}`,
-      tip: `Melhor janela do dia: posicione-se nas vias principais ligando ${mainArea} aos bairros.`,
+          ? `Saída para lazer, restaurantes e compras de fim de tarde.${rainBoost}`
+          : `Pico de retorno do trabalho e movimento comercial de fim de tarde.${rainBoost}`,
+      tip: `Melhor janela da região: posicione-se nas avenidas principais de ${mainArea}.`,
     };
   }
   if (hour >= 22 || hour <= 3) {
-    if (scenario === 'sexta' || scenario === 'sabado' || scenario === 'vespera_festividade') {
+    if (scenario === 'sexta' || scenario === 'sabado' || scenario === 'vespera_festividade' || hasNight) {
       return {
-        reason: `Saída de restaurantes, bares, eventos e retorno noturno.${rainBoost}`,
-        tip: 'Fique próximo aos polos gastronômicos e evite cantos isolados sem movimento.',
+        reason: `Saída de bares, restaurantes e retorno noturno.${rainBoost}`,
+        tip: 'Fique próximo aos polos de alimentação/bares e evite ruas isoladas.',
       };
     }
     return {
       reason: `Madrugada com baixa demanda fora de polos de lazer.${rainBoost}`,
-      tip: 'Só vale rodar se houver evento local ou perto de terminal/hospital; senão, encerre o turno.',
+      tip: 'Só vale rodar se houver evento local ou perto de hospital/terminal.',
     };
   }
   return {
-    reason: `Transição de madrugada para o início das primeiras viagens.${rainBoost}`,
-    tip: 'Comece perto de bairros dormitório ou rodoviária/estação para pegar os primeiros embarques.',
+    reason: `Transição de madrugada para as primeiras viagens do dia.${rainBoost}`,
+    tip: 'Comece perto de áreas residenciais ou estação para pegar os primeiros embarques.',
   };
 }
 
 export function buildLocalAnalysis(
   input: DemandAnalysisInput,
   rainByHour: HourlyRainMap = {},
-  weatherSummary?: string
+  weatherSummary?: string,
+  realPoles?: RealPolesCounts | null,
+  periodCtx?: AutoPeriodContext
 ): DemandAnalysisResult {
+  const ctx = periodCtx ?? detectCurrentBrazilPeriod();
   const base = getBaseCurve(input.scenario);
-  const neighborhoods = input.neighborhoods.length > 0 ? input.neighborhoods : ['Centro'];
+  const neighborhoods = input.neighborhoods.length > 0 ? input.neighborhoods : [input.city.split(',')[0].trim()];
   const classified = neighborhoods.map((n) => ({ name: n, ...classifyNeighborhood(n) }));
 
-  const hasNight = classified.some((c) => c.tag === 'noturno_gastro');
-  const hasCenter = classified.some((c) => c.tag === 'centro_comercio');
-  const hasUni = classified.some((c) => c.tag === 'faculdade_industria');
-  const hasHub = classified.some((c) => c.tag === 'hub_transporte');
+  const hasNight = classified.some((c) => c.tag === 'noturno_gastro') || (realPoles?.nightlife ?? 0) >= 5;
+  const hasCenter = classified.some((c) => c.tag === 'centro_comercio') || (realPoles?.commerce ?? 0) >= 2;
+  const hasUni = classified.some((c) => c.tag === 'faculdade_industria') || (realPoles?.education ?? 0) >= 2;
+  const hasHub = classified.some((c) => c.tag === 'hub_transporte') || (realPoles?.transit ?? 0) >= 1;
+  const hasHosp = (realPoles?.hospitals ?? 0) >= 1;
   const eventBoost = input.localEvent && input.localEvent.trim().length > 2 ? 12 : 0;
 
   const historyMap = getRealHistoryForRegion(input.city, neighborhoods, input.scenario);
@@ -244,14 +323,14 @@ export function buildLocalAnalysis(
     let score = raw;
 
     if (input.lowDemandSeason) {
-      // Em períodos de baixa demanda, horários de vale caem mais forte; picos ficam mais seletivos.
       if (raw < 65) score -= 14;
       else score -= 5;
     }
 
     if (hasCenter && hour >= 10 && hour <= 19) score += 6;
-    if (hasNight && (hour >= 20 || hour <= 2)) score += 10;
-    if (hasUni && ((hour >= 6 && hour <= 8) || (hour >= 21 && hour <= 23))) score += 8;
+    if (hasNight && (hour >= 19 || hour <= 1)) score += 9;
+    if (hasHosp && hour >= 7 && hour <= 20) score += 4;
+    if (hasUni && !ctx.isSchoolBreak && ((hour >= 6 && hour <= 8) || (hour >= 21 && hour <= 23))) score += 8;
     if (hasHub && hour >= 5 && hour <= 22) score += 5;
     if (eventBoost && hour >= 17 && hour <= 23) score += eventBoost;
 
@@ -274,7 +353,8 @@ export function buildLocalAnalysis(
       input.scenario,
       input.lowDemandSeason,
       rain,
-      neighborhoods[0]
+      neighborhoods[0],
+      realPoles
     );
 
     return {
@@ -316,7 +396,7 @@ export function buildLocalAnalysis(
     .join(', ');
 
   const goldenSummary = input.lowDemandSeason
-    ? `Modo Baixa Demanda ativo: concentre suas horas em ${bestHours} e evite rodar vazio nos vales.`
+    ? `Período de baixa demanda: concentre suas horas em ${bestHours} e evite rodar vazio nos vales.`
     : `Melhores horários previstos para hoje: ${bestHours}.`;
 
   const neighborhoodInsights: NeighborhoodInsight[] = classified.map((c) => ({
@@ -331,6 +411,9 @@ export function buildLocalAnalysis(
     neighborhoods,
     scenario: input.scenario,
     lowDemandSeason: input.lowDemandSeason,
+    periodLabel: ctx.periodLabel,
+    realPolesSummary: summarizeRealPoles(realPoles, ctx.isSchoolBreak),
+    realPoles: realPoles ?? undefined,
     source: 'motor_local',
     weatherSummary,
     generatedAt: new Date().toISOString(),
@@ -345,6 +428,7 @@ export async function analyzeDemand(
   input: DemandAnalysisInput,
   forceRefresh = false
 ): Promise<DemandAnalysisResult> {
+  const ctx = detectCurrentBrazilPeriod();
   const key = `${CACHE_PREFIX}${normalizeRegionKey(input.city, input.neighborhoods)}_${input.scenario}_${input.lowDemandSeason ? 'low' : 'norm'}_${(input.localEvent ?? '').trim().toLowerCase()}`;
 
   if (!forceRefresh) {
@@ -360,17 +444,28 @@ export async function analyzeDemand(
   }
 
   let result: DemandAnalysisResult | null = null;
+  let contextRain: HourlyRainMap = {};
+  let contextWeather: string | undefined;
+  let contextPoles: RealPolesCounts | null = null;
 
   try {
     const res = await fetch('/api/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...input, periodLabel: ctx.periodLabel }),
     });
-    if (res.ok) {
+    if (res.ok && res.status === 200) {
       const data = await res.json();
-      if (data?.hourly?.length === 24 && data?.windows?.length >= 3) {
-        result = data as DemandAnalysisResult;
+      if (data?.mode === 'context_only') {
+        contextRain = data.rainByHour || {};
+        contextWeather = data.weatherSummary;
+        contextPoles = data.realPoles || null;
+      } else if (data?.hourly?.length === 24 && data?.windows?.length >= 3) {
+        result = {
+          ...data,
+          periodLabel: data.periodLabel || ctx.periodLabel,
+          realPolesSummary: summarizeRealPoles(data.realPoles, ctx.isSchoolBreak),
+        } as DemandAnalysisResult;
       }
     }
   } catch {
@@ -378,8 +473,12 @@ export async function analyzeDemand(
   }
 
   if (!result) {
-    const wx = await fetchCityWeather(input.city);
-    result = buildLocalAnalysis(input, wx.rainByHour, wx.summary);
+    if (!contextWeather) {
+      const wx = await fetchCityWeather(input.city);
+      contextRain = wx.rainByHour;
+      contextWeather = wx.summary;
+    }
+    result = buildLocalAnalysis(input, contextRain, contextWeather, contextPoles, ctx);
   }
 
   try {
@@ -391,7 +490,6 @@ export async function analyzeDemand(
   return result;
 }
 
-// --- Favoritos locais ---
 export function getSavedRegions(): SavedRegion[] {
   try {
     const raw = localStorage.getItem(SAVED_REGIONS_KEY);
@@ -424,7 +522,6 @@ export function removeSavedRegion(id: string): SavedRegion[] {
   return updated;
 }
 
-// --- Histórico real por hora + histórico de análises por região ---
 export function getRealHistoryEntries(): RegionHistoryEntry[] {
   try {
     const raw = localStorage.getItem(REAL_HISTORY_KEY);

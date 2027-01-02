@@ -8,6 +8,15 @@ export type DayScenario =
   | 'feriado'
   | 'vespera_festividade';
 
+export interface RealPolesCounts {
+  hospitals: number;
+  commerce: number;
+  nightlife: number;
+  education: number;
+  transit: number;
+  sampleNames: string[];
+}
+
 export interface HourlySlot {
   hour: number; // 0..23
   label: string; // e.g. "06h"
@@ -46,6 +55,9 @@ export interface DemandAnalysisResult {
   neighborhoods: string[];
   scenario: DayScenario;
   lowDemandSeason: boolean;
+  periodLabel?: string;
+  realPolesSummary?: string;
+  realPoles?: RealPolesCounts;
   source: 'ia_gemini' | 'motor_local';
   weatherSummary?: string;
   generatedAt: string;
