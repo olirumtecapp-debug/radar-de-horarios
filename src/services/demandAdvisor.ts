@@ -311,7 +311,12 @@ export function buildLocalAnalysis(
   const classified = neighborhoods.map((n) => ({ name: n, ...classifyNeighborhood(n) }));
 
   const hasNight = classified.some((c) => c.tag === 'noturno_gastro') || (realPoles?.nightlife ?? 0) >= 5;
-  const hasCenter = classified.some((c) => c.tag === 'centro_comercio') || (realPoles?.commerce ?? 0) >= 2;
+  const hasCenter = classified.some((c) => c.tag === 'centro_comercio') || (realPoles?.commerce ?? 0) >= 3;
+  const isMostlyResidential =
+    realPoles != null &&
+    realPoles.commerce <= 2 &&
+    realPoles.nightlife <= 2 &&
+    (classified.some((c) => c.tag === 'residencial') || realPoles.education >= 1);
   const hasUni = classified.some((c) => c.tag === 'faculdade_industria') || (realPoles?.education ?? 0) >= 2;
   const hasHub = classified.some((c) => c.tag === 'hub_transporte') || (realPoles?.transit ?? 0) >= 1;
   const hasHosp = (realPoles?.hospitals ?? 0) >= 1;
@@ -327,6 +332,10 @@ export function buildLocalAnalysis(
       else score -= 5;
     }
 
+    if (isMostlyResidential) {
+      if (hour >= 6 && hour <= 8) score += 6;
+      if (hour >= 10 && hour <= 15) score -= 8;
+    }
     if (hasCenter && hour >= 10 && hour <= 19) score += 6;
     if (hasNight && (hour >= 19 || hour <= 1)) score += 9;
     if (hasHosp && hour >= 7 && hour <= 20) score += 4;

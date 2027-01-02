@@ -82,46 +82,54 @@ async function fetchWeather(lat: number, lon: number, labelName: string) {
 }
 
 async function fetchRealPoles(lat: number, lon: number): Promise<RealPolesCounts | null> {
-  try {
-    const q = `[out:json][timeout:6];(node(around:2000,${lat},${lon})[amenity~"hospital|clinic|restaurant|bar|pub|nightclub|school|university|college|bus_station"];way(around:2000,${lat},${lon})[shop~"mall|supermarket|department_store"];node(around:2000,${lat},${lon})[shop~"mall|supermarket|department_store"];);out body 80;`;
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `data=${encodeURIComponent(q)}`,
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const elements: any[] = data?.elements ?? [];
+  const q = `[out:json][timeout:6];node(around:1800,${lat},${lon})[~"^(amenity|shop)$"~"^(hospital|clinic|restaurant|bar|pub|nightclub|school|university|college|bus_station|mall|supermarket|department_store)$"];out tags 80;`;
+  const endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+  ];
 
-    const counts: RealPolesCounts = {
-      hospitals: 0,
-      commerce: 0,
-      nightlife: 0,
-      education: 0,
-      transit: 0,
-      sampleNames: [],
-    };
-    const names = new Set<string>();
+  for (const url of endpoints) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `data=${encodeURIComponent(q)}`,
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const elements: any[] = data?.elements ?? [];
 
-    for (const el of elements) {
-      const tags = el.tags || {};
-      const amenity = String(tags.amenity || '');
-      const shop = String(tags.shop || '');
-      const name = tags.name ? String(tags.name).trim() : '';
+      const counts: RealPolesCounts = {
+        hospitals: 0,
+        commerce: 0,
+        nightlife: 0,
+        education: 0,
+        transit: 0,
+        sampleNames: [],
+      };
+      const names = new Set<string>();
 
-      if (/hospital|clinic/.test(amenity)) counts.hospitals++;
-      else if (/mall|supermarket|department_store/.test(shop)) counts.commerce++;
-      else if (/bar|pub|restaurant|nightclub/.test(amenity)) counts.nightlife++;
-      else if (/school|university|college/.test(amenity)) counts.education++;
-      else if (/bus_station/.test(amenity)) counts.transit++;
+      for (const el of elements) {
+        const tags = el.tags || {};
+        const amenity = String(tags.amenity || '');
+        const shop = String(tags.shop || '');
+        const name = tags.name ? String(tags.name).trim() : '';
 
-      if (name && names.size < 6) names.add(name);
+        if (/hospital|clinic/.test(amenity)) counts.hospitals++;
+        else if (/mall|supermarket|department_store/.test(shop)) counts.commerce++;
+        else if (/bar|pub|restaurant|nightclub/.test(amenity)) counts.nightlife++;
+        else if (/school|university|college/.test(amenity)) counts.education++;
+        else if (/bus_station/.test(amenity)) counts.transit++;
+
+        if (name && names.size < 6) names.add(name);
+      }
+      counts.sampleNames = Array.from(names);
+      return counts;
+    } catch {
+      // tenta próximo espelho
     }
-    counts.sampleNames = Array.from(names);
-    return counts;
-  } catch {
-    return null;
   }
+  return null;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
