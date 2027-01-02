@@ -387,50 +387,50 @@ export default function App() {
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#F8FAFC] text-[#0A192F] pb-14">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl flex-col sm:flex-row items-center sm:justify-between gap-2.5 px-3 sm:px-4 py-3">
+        <div className="mx-auto flex max-w-4xl flex-row items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-4 py-2.5">
           <img
             src="/logo-turnocerto.png"
             alt="TurnoCerto — Radar de Horários"
-            className="h-14 sm:h-16 md:h-20 w-auto object-contain shrink-0"
+            className="h-8 sm:h-16 md:h-20 w-auto object-contain shrink-0"
           />
 
-          <div className="flex w-full sm:w-auto items-center justify-center sm:justify-end gap-2 shrink-0">
+          <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0">
             {!isStandalone && (
               <button
                 type="button"
                 onClick={handleInstallClick}
-                className="flex items-center gap-1 rounded-xl border border-[#00C86B]/40 bg-emerald-50 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-extrabold text-[#0E9F6E] hover:bg-[#00C86B] hover:text-white transition"
+                className="flex items-center gap-1 rounded-xl border border-[#00C86B]/40 bg-emerald-50 px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-xs font-extrabold text-[#0E9F6E] hover:bg-[#00C86B] hover:text-white transition"
                 title="Instalar TurnoCerto no celular"
               >
-                <Download className="h-3.5 w-3.5 shrink-0" />
+                <Download className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                 <span className="hidden sm:inline">Instalar App</span>
                 <span className="sm:hidden">Instalar</span>
               </button>
             )}
 
-            <nav className="flex rounded-2xl bg-slate-100 p-0.5 sm:p-1 border border-slate-200/70">
+            <nav className="flex rounded-xl sm:rounded-2xl bg-slate-100 p-0.5 sm:p-1 border border-slate-200/70">
               <button
                 type="button"
                 onClick={() => setTab('radar')}
-                className={`flex items-center gap-1 rounded-xl px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold transition ${
+                className={`flex items-center gap-1 rounded-lg sm:rounded-xl px-2 sm:px-3.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold transition ${
                   tab === 'radar'
                     ? 'bg-[#00C86B] text-white shadow-sm'
                     : 'text-[#5A6B7C] hover:text-[#0A192F]'
                 }`}
               >
-                <Clock className="h-3.5 w-3.5 shrink-0" />
+                <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                 Radar
               </button>
               <button
                 type="button"
                 onClick={() => setTab('historico')}
-                className={`flex items-center gap-1 rounded-xl px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-bold transition ${
+                className={`flex items-center gap-1 rounded-lg sm:rounded-xl px-2 sm:px-3.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold transition ${
                   tab === 'historico'
                     ? 'bg-[#00C86B] text-white shadow-sm'
                     : 'text-[#5A6B7C] hover:text-[#0A192F]'
                 }`}
               >
-                <History className="h-3.5 w-3.5 shrink-0" />
+                <History className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                 Histórico
               </button>
             </nav>
