@@ -9,6 +9,7 @@ import {
   Clock,
   CloudRain,
   Compass,
+  Download,
   History,
   Layers,
   MapPin,
@@ -121,6 +122,44 @@ export default function App() {
   );
   const [historyFilter, setHistoryFilter] = useState('');
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
+  const [installPromptEvent, setInstallPromptEvent] = useState<any>(null);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+
+  useEffect(() => {
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as any).standalone === true;
+    setIsStandalone(standalone);
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    const onAppInstalled = () => {
+      setInstallPromptEvent(null);
+      setIsStandalone(true);
+      showToast('TurnoCerto instalado no seu celular!');
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  async function handleInstallClick() {
+    if (installPromptEvent) {
+      installPromptEvent.prompt();
+      const choice = await installPromptEvent.userChoice;
+      if (choice?.outcome === 'accepted') {
+        setInstallPromptEvent(null);
+      }
+      return;
+    }
+    setShowInstallHelp(true);
+  }
 
   useEffect(() => {
     fetchBrazilStates().then(setStates).catch(() => {});
@@ -355,38 +394,87 @@ export default function App() {
             className="h-12 sm:h-14 w-auto object-contain"
           />
 
-          <nav className="flex rounded-2xl bg-slate-100 p-1 border border-slate-200/70">
-            <button
-              type="button"
-              onClick={() => setTab('radar')}
-              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-                tab === 'radar'
-                  ? 'bg-[#00C86B] text-white shadow-sm'
-                  : 'text-[#5A6B7C] hover:text-[#0A192F]'
-              }`}
-            >
-              <Clock className="h-3.5 w-3.5" />
-              Radar
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('historico')}
-              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-                tab === 'historico'
-                  ? 'bg-[#00C86B] text-white shadow-sm'
-                  : 'text-[#5A6B7C] hover:text-[#0A192F]'
-              }`}
-            >
-              <History className="h-3.5 w-3.5" />
-              Histórico
-            </button>
-          </nav>
+          <div className="flex items-center gap-2">
+            {!isStandalone && (
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="flex items-center gap-1.5 rounded-xl border border-[#00C86B]/40 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-[#0E9F6E] hover:bg-[#00C86B] hover:text-white transition"
+                title="Instalar TurnoCerto no celular"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Instalar App</span>
+                <span className="sm:hidden">Instalar</span>
+              </button>
+            )}
+
+            <nav className="flex rounded-2xl bg-slate-100 p-1 border border-slate-200/70">
+              <button
+                type="button"
+                onClick={() => setTab('radar')}
+                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                  tab === 'radar'
+                    ? 'bg-[#00C86B] text-white shadow-sm'
+                    : 'text-[#5A6B7C] hover:text-[#0A192F]'
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                Radar
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('historico')}
+                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                  tab === 'historico'
+                    ? 'bg-[#00C86B] text-white shadow-sm'
+                    : 'text-[#5A6B7C] hover:text-[#0A192F]'
+                }`}
+              >
+                <History className="h-3.5 w-3.5" />
+                Histórico
+              </button>
+            </nav>
+          </div>
         </div>
       </header>
 
       {feedbackToast && (
         <div className="fixed bottom-4 right-4 z-50 rounded-2xl border border-[#00C86B]/30 bg-[#0A192F] px-4 py-2.5 text-sm font-semibold text-[#00C86B] shadow-xl">
           {feedbackToast}
+        </div>
+      )}
+
+      {showInstallHelp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A192F]/50 p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl border border-slate-200 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <img src="/icon-192.png" alt="Ícone TurnoCerto" className="h-10 w-10 rounded-xl border border-slate-200" />
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#0A192F]">Instalar TurnoCerto</h3>
+                  <p className="text-[11px] text-[#5A6B7C]">Abre em tela cheia como app</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInstallHelp(false)}
+                className="rounded-xl bg-slate-100 p-1.5 text-[#5A6B7C]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200 p-3.5 text-xs text-[#0A192F] space-y-2">
+              <p><strong>No Android (Chrome):</strong> toque nos <strong>3 pontinhos (⋮)</strong> no canto superior e escolha <strong>"Adicionar à tela inicial"</strong> ou <strong>"Instalar app"</strong>.</p>
+              <p><strong>No iPhone (Safari):</strong> toque em <strong>Compartilhar (□↑)</strong> e depois em <strong>"Adicionar à Tela de Início"</strong>.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowInstallHelp(false)}
+              className="w-full rounded-2xl bg-[#00C86B] py-2.5 text-xs font-extrabold text-white"
+            >
+              Entendi
+            </button>
+          </div>
         </div>
       )}
 

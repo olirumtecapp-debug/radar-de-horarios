@@ -1,0 +1,25 @@
+{
+  "name": "TurnoCerto — Radar de Horários",
+  "short_name": "TurnoCerto",
+  "description": "Radar inteligente de horários e demanda regional para motoristas de aplicativo.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8FAFC",
+  "theme_color": "#00C86B",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
