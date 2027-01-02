@@ -141,6 +141,7 @@ export default function App() {
 
   const [neighborhoodInput, setNeighborhoodInput] = useState('');
   const [neighborhoodSuggestions, setNeighborhoodSuggestions] = useState<string[]>([]);
+  const [showNeighborhoodDropdown, setShowNeighborhoodDropdown] = useState(false);
   const [neighborhoods, setNeighborhoods] = useState<string[]>([]);
 
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -491,29 +492,58 @@ export default function App() {
                   Bairro(s) da região (opcional — deixe em branco para cidade toda)
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2.5">
-                  <div className="flex flex-1 gap-2">
+                  <div className="relative flex flex-1 gap-2">
                     <input
                       type="text"
-                      list="neighborhood-suggestions-list"
                       value={neighborhoodInput}
-                      onChange={(e) => setNeighborhoodInput(e.target.value)}
+                      onFocus={() => setShowNeighborhoodDropdown(true)}
+                      onBlur={() => setTimeout(() => setShowNeighborhoodDropdown(false), 180)}
+                      onChange={(e) => {
+                        setNeighborhoodInput(e.target.value);
+                        setShowNeighborhoodDropdown(true);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
                           addNeighborhood();
+                          setShowNeighborhoodDropdown(false);
                         }
                       }}
-                      placeholder="Digite um bairro (ex: Centro, Baeta Neves...)"
+                      placeholder="Digite um bairro (ex: Vila São Pedro, Centro...)"
                       className="flex-1 rounded-2xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 text-sm font-medium text-[#0A192F] placeholder-[#5A6B7C]/70 focus:border-[#00C86B] focus:bg-white focus:outline-none"
                     />
-                    <datalist id="neighborhood-suggestions-list">
-                      {neighborhoodSuggestions.map((s) => (
-                        <option key={s} value={s} />
-                      ))}
-                    </datalist>
+                    {showNeighborhoodDropdown && neighborhoodSuggestions.length > 0 && (
+                      <div className="absolute left-0 right-14 top-full z-40 mt-1 max-h-52 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                        {neighborhoodSuggestions
+                          .filter(
+                            (s) =>
+                              !neighborhoodInput.trim() ||
+                              s.toLowerCase().includes(neighborhoodInput.trim().toLowerCase())
+                          )
+                          .slice(0, 12)
+                          .map((s) => (
+                            <button
+                              key={s}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                addNeighborhood(s);
+                                setShowNeighborhoodDropdown(false);
+                              }}
+                              className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#0A192F] hover:bg-emerald-50 hover:text-[#0E9F6E]"
+                            >
+                              <span>{s}</span>
+                              <Plus className="h-3.5 w-3.5 text-[#0E9F6E]" />
+                            </button>
+                          ))}
+                      </div>
+                    )}
                     <button
                       type="button"
-                      onClick={() => addNeighborhood()}
+                      onClick={() => {
+                        addNeighborhood();
+                        setShowNeighborhoodDropdown(false);
+                      }}
                       className="flex items-center justify-center rounded-2xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 text-[#0E9F6E] font-bold hover:border-[#00C86B] hover:bg-emerald-50 transition"
                       title="Adicionar bairro à lista"
                     >

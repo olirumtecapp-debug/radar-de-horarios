@@ -63,7 +63,18 @@ export async function fetchDistrictsAndNeighborhoods(
 ): Promise<string[]> {
   const results = new Set<string>();
 
-  if (cityId) {
+  try {
+    const params = new URLSearchParams({ city: cityName, uf, q: query.trim() });
+    const res = await fetch(`/api/neighborhoods?${params.toString()}`);
+    if (res.ok) {
+      const data = (await res.json()) as { neighborhoods?: string[] };
+      (data.neighborhoods || []).forEach((n) => results.add(n));
+    }
+  } catch {
+    // fallback IBGE
+  }
+
+  if (cityId && results.size < 5) {
     try {
       const [distRes, subRes] = await Promise.all([
         fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/municipios/${cityId}/distritos`),
@@ -80,31 +91,6 @@ export async function fetchDistrictsAndNeighborhoods(
         subs.forEach((s) => {
           if (s.nome && s.nome.toLowerCase() !== cityName.toLowerCase()) results.add(s.nome);
         });
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  if (query.trim().length >= 2 && cityName) {
-    try {
-      const nomRes = await fetch(
-        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-          `${query.trim()}, ${cityName}, ${uf}, Brasil`
-        )}&format=json&addressdetails=1&limit=6`
-      );
-      if (nomRes.ok) {
-        const arr = (await nomRes.json()) as Array<{
-          display_name?: string;
-          address?: { suburb?: string; neighbourhood?: string; city_district?: string; quarter?: string };
-        }>;
-        for (const item of arr) {
-          const addr = item.address || {};
-          const candidate = addr.suburb || addr.neighbourhood || addr.quarter || addr.city_district;
-          if (candidate && candidate.toLowerCase() !== cityName.toLowerCase()) {
-            results.add(candidate);
-          }
-        }
       }
     } catch {
       // ignore
