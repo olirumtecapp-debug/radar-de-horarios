@@ -3,23 +3,25 @@ import {
   AlertTriangle,
   Bookmark,
   Calendar,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
   CloudRain,
   Compass,
   History,
+  Layers,
   MapPin,
   Plus,
   Search,
   Sparkles,
   Trash2,
   TrendingDown,
-  Zap,
   X,
+  Zap,
 } from 'lucide-react';
 import {
-  analyzeDemand,
+  analyzeMultiRegions,
   detectCurrentBrazilPeriod,
   getAnalysisHistory,
   getRealHistoryEntries,
@@ -39,10 +41,11 @@ import {
 import {
   AnalysisHistoryItem,
   DayScenario,
-  DemandAnalysisResult,
   DemandLevel,
   HourlySlot,
+  MultiRegionComparison,
   RegionHistoryEntry,
+  RegionTarget,
   SavedRegion,
 } from './types/demand';
 
@@ -73,66 +76,18 @@ const LEVEL_STYLES: Record<
   },
 };
 
-function buildNowGuidance(hourly: HourlySlot[]): {
-  nowSlot: HourlySlot;
-  headline: string;
-  subline: string;
-} {
-  const currentHour = new Date().getHours();
-  const nowSlot = hourly[currentHour] ?? hourly[0];
-
-  if (nowSlot.level === 'alta') {
-    let endHigh = currentHour;
-    for (let offset = 1; offset <= 6; offset++) {
-      const next = hourly[(currentHour + offset) % 24];
-      if (next.level === 'alta') endHigh = (currentHour + offset) % 24;
-      else break;
-    }
-    return {
-      nowSlot,
-      headline: `Agora (${nowSlot.label}): Demanda Alta na região!`,
-      subline:
-        endHigh !== currentHour
-          ? `Bom momento para rodar — pico segue forte até por volta das ${endHigh
-              .toString()
-              .padStart(2, '0')}h.`
-          : `Aproveite esta hora com demanda alta.`,
-    };
+function formatTargetLabel(t: RegionTarget): string {
+  const cityShort = t.uf ? `${t.city} (${t.uf})` : t.city;
+  if (t.neighborhood.toLowerCase() === t.city.toLowerCase()) {
+    return `${t.city}${t.uf ? ` - ${t.uf}` : ''}`;
   }
-
-  let nextBetter: HourlySlot | null = null;
-  for (let offset = 1; offset <= 18; offset++) {
-    const candidate = hourly[(currentHour + offset) % 24];
-    if (candidate.level === 'alta') {
-      nextBetter = candidate;
-      break;
-    }
-  }
-  if (!nextBetter && nowSlot.level === 'baixa') {
-    for (let offset = 1; offset <= 18; offset++) {
-      const candidate = hourly[(currentHour + offset) % 24];
-      if (candidate.level === 'moderada') {
-        nextBetter = candidate;
-        break;
-      }
-    }
-  }
-
-  const labelText = nowSlot.level === 'baixa' ? 'Pouca demanda' : 'Demanda moderada';
-  return {
-    nowSlot,
-    headline: `Agora (${nowSlot.label}): ${labelText}`,
-    subline: nextBetter
-      ? `Melhora a partir das ${nextBetter.label} (${LEVEL_STYLES[nextBetter.level].label}). ${nowSlot.tip}`
-      : nowSlot.tip,
-  };
+  return `${t.neighborhood} • ${cityShort}`;
 }
 
 export default function App() {
   const autoPeriod = useMemo(() => detectCurrentBrazilPeriod(), []);
   const [tab, setTab] = useState<'radar' | 'historico'>('radar');
 
-  // Estados e cidades completas (IBGE) — inicia vazio sem fixar endereço do usuário
   const [states, setStates] = useState<BrazilState[]>([]);
   const [selectedUf, setSelectedUf] = useState<string>('');
   const [cities, setCities] = useState<BrazilCity[]>([]);
@@ -142,7 +97,9 @@ export default function App() {
   const [neighborhoodInput, setNeighborhoodInput] = useState('');
   const [neighborhoodSuggestions, setNeighborhoodSuggestions] = useState<string[]>([]);
   const [showNeighborhoodDropdown, setShowNeighborhoodDropdown] = useState(false);
-  const [neighborhoods, setNeighborhoods] = useState<string[]>([]);
+
+  // Lista multi-município e multi-bairro
+  const [targets, setTargets] = useState<RegionTarget[]>([]);
 
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [scenario, setScenario] = useState<DayScenario>(autoPeriod.scenario);
@@ -150,7 +107,9 @@ export default function App() {
   const [localEvent, setLocalEvent] = useState('');
 
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<DemandAnalysisResult | null>(null);
+  const [comparison, setComparison] = useState<MultiRegionComparison | null>(null);
+  const [activeTargetId, setActiveTargetId] = useState<string | null>(null);
+  const [showComparisonModal, setShowComparisonModal] = useState(false);
   const [selectedHour, setSelectedHour] = useState<HourlySlot | null>(null);
 
   const [savedRegions, setSavedRegions] = useState<SavedRegion[]>(() => getSavedRegions());
@@ -195,90 +154,158 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [selectedCity, selectedUf, cities, neighborhoodInput]);
 
-  function addNeighborhood(custom?: string) {
-    const clean = (custom ?? neighborhoodInput).trim();
-    if (!clean) return;
-    if (!neighborhoods.some((b) => b.toLowerCase() === clean.toLowerCase())) {
-      setNeighborhoods((prev) => [...prev, clean]);
+  function addTarget(customNeighborhood?: string) {
+    const city = selectedCity.trim();
+    if (!city) {
+      showToast('Selecione ou digite uma cidade primeiro.');
+      return;
     }
+    const neighborhood = (customNeighborhood ?? neighborhoodInput).trim() || city;
+    const key = `${selectedUf.toUpperCase()}::${city.toLowerCase()}::${neighborhood.toLowerCase()}`;
+    if (
+      targets.some(
+        (t) => `${t.uf.toUpperCase()}::${t.city.toLowerCase()}::${t.neighborhood.toLowerCase()}` === key
+      )
+    ) {
+      setNeighborhoodInput('');
+      return;
+    }
+    const next: RegionTarget = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      uf: selectedUf.trim(),
+      city,
+      neighborhood,
+    };
+    setTargets((prev) => [...prev, next]);
     setNeighborhoodInput('');
   }
 
-  function removeNeighborhood(name: string) {
-    setNeighborhoods((prev) => prev.filter((b) => b !== name));
+  function removeTarget(id: string) {
+    setTargets((prev) => prev.filter((t) => t.id !== id));
   }
 
-  function buildFinalList(): { cityLabel: string; list: string[] } {
-    const cityLabel = selectedUf ? `${selectedCity} - ${selectedUf}` : selectedCity.trim();
+  function getEffectiveTargets(): RegionTarget[] {
+    const city = selectedCity.trim();
     const typed = neighborhoodInput.trim();
-    const list =
-      neighborhoods.length > 0
-        ? neighborhoods
-        : typed
-          ? [typed]
-          : [selectedCity.trim()];
-    return { cityLabel, list };
+    const list = [...targets];
+    if (city && (typed || list.length === 0)) {
+      const neighborhood = typed || city;
+      const key = `${selectedUf.toUpperCase()}::${city.toLowerCase()}::${neighborhood.toLowerCase()}`;
+      if (
+        !list.some(
+          (t) =>
+            `${t.uf.toUpperCase()}::${t.city.toLowerCase()}::${t.neighborhood.toLowerCase()}` === key
+        )
+      ) {
+        list.push({
+          id: `inline_${Date.now()}`,
+          uf: selectedUf.trim(),
+          city,
+          neighborhood,
+        });
+      }
+    }
+    return list;
   }
 
-  async function handleAnalyze(e?: React.FormEvent, forceRefresh = false) {
-    e?.preventDefault();
-    if (!selectedCity.trim()) {
-      showToast('Selecione ou digite uma cidade primeiro.');
+  async function runAnalysis(targetList: RegionTarget[], forceRefresh = false) {
+    if (targetList.length === 0) {
+      showToast('Adicione pelo menos uma cidade ou bairro.');
       return;
     }
     setLoading(true);
     try {
-      const { cityLabel, list } = buildFinalList();
-      const data = await analyzeDemand(
+      const comp = await analyzeMultiRegions(
+        targetList,
         {
-          city: cityLabel,
-          neighborhoods: list,
           scenario,
           lowDemandSeason,
           localEvent: localEvent.trim() || undefined,
         },
         forceRefresh
       );
-      setResult(data);
+      setComparison(comp);
+      const top = comp.results[0];
+      setActiveTargetId(top?.target.id ?? null);
       const currentHour = new Date().getHours();
-      setSelectedHour(data.hourly[currentHour] ?? data.hourly[17]);
+      setSelectedHour(top?.analysis.hourly[currentHour] ?? top?.analysis.hourly[17] ?? null);
+      if (comp.results.length >= 2) {
+        setShowComparisonModal(true);
+      }
       setAnalysisHistory(getAnalysisHistory());
     } finally {
       setLoading(false);
     }
   }
 
-  function handleSaveRegion() {
-    if (!selectedCity.trim()) {
-      showToast('Escolha uma cidade antes de salvar.');
+  async function handleAnalyze(e?: React.FormEvent) {
+    e?.preventDefault();
+    const effective = getEffectiveTargets();
+    if (effective.length === 0) {
+      showToast('Selecione uma cidade ou adicione bairros primeiro.');
       return;
     }
-    const { cityLabel, list } = buildFinalList();
-    const updated = saveRegionFavorite(cityLabel, list);
+    if (targets.length === 0 && effective.length > 0) {
+      setTargets(effective);
+      setNeighborhoodInput('');
+    }
+    await runAnalysis(effective, false);
+  }
+
+  function handleSaveRegion() {
+    const effective = getEffectiveTargets();
+    if (effective.length === 0) {
+      showToast('Adicione pelo menos uma região antes de salvar.');
+      return;
+    }
+    const uniqueCities = Array.from(new Set(effective.map((t) => `${t.city}${t.uf ? ` - ${t.uf}` : ''}`)));
+    const updated = saveRegionFavorite(
+      uniqueCities.join(' + '),
+      effective.map((t) => t.neighborhood),
+      effective
+    );
     setSavedRegions(updated);
-    showToast('Região salva nos favoritos!');
+    showToast('Combo de regiões salvo nos favoritos!');
   }
 
   function handleLoadRegion(reg: SavedRegion) {
-    const parts = reg.city.split(' - ');
-    if (parts.length === 2 && parts[1].length === 2) {
-      setSelectedUf(parts[1]);
-      setSelectedCity(parts[0]);
+    if (reg.targets && reg.targets.length > 0) {
+      setTargets(reg.targets);
+      setSelectedUf(reg.targets[0].uf);
+      setSelectedCity(reg.targets[0].city);
     } else {
-      setSelectedCity(reg.city);
+      const parts = reg.city.split(' - ');
+      const uf = parts.length === 2 && parts[1].length === 2 ? parts[1] : '';
+      const city = uf ? parts[0] : reg.city;
+      setSelectedUf(uf);
+      setSelectedCity(city);
+      setTargets(
+        reg.neighborhoods.map((n, i) => ({
+          id: `${Date.now()}_${i}`,
+          uf,
+          city,
+          neighborhood: n,
+        }))
+      );
     }
-    setNeighborhoods(reg.neighborhoods);
     setTab('radar');
-    showToast(`Região "${reg.city}" carregada.`);
+    showToast('Regiões carregadas!');
   }
 
+  const activeResult = useMemo(() => {
+    if (!comparison || comparison.results.length === 0) return null;
+    return (
+      comparison.results.find((r) => r.target.id === activeTargetId) ?? comparison.results[0]
+    );
+  }, [comparison, activeTargetId]);
+
   async function handleRecordRealHour(hour: number, actualLevel: DemandLevel) {
-    if (!result) return;
+    if (!activeResult || !comparison) return;
     const updated = recordRealHourFeedback({
-      city: result.city,
-      neighborhoods: result.neighborhoods,
-      scenario: result.scenario,
-      lowDemandSeason: result.lowDemandSeason,
+      city: activeResult.analysis.city,
+      neighborhoods: activeResult.analysis.neighborhoods,
+      scenario: activeResult.analysis.scenario,
+      lowDemandSeason: activeResult.analysis.lowDemandSeason,
       hour,
       actualLevel,
     });
@@ -286,30 +313,16 @@ export default function App() {
     showToast(
       `Horário ${hour.toString().padStart(2, '0')}h calibrado como "${LEVEL_STYLES[actualLevel].label}"!`
     );
-    const refreshed = await analyzeDemand(
-      {
-        city: result.city,
-        neighborhoods: result.neighborhoods,
-        scenario: result.scenario,
-        lowDemandSeason: result.lowDemandSeason,
-        localEvent: localEvent.trim() || undefined,
-      },
+    await runAnalysis(
+      comparison.results.map((r) => r.target),
       true
     );
-    setResult(refreshed);
-    setSelectedHour(refreshed.hourly[hour]);
-    setAnalysisHistory(getAnalysisHistory());
   }
 
   function showToast(msg: string) {
     setFeedbackToast(msg);
     setTimeout(() => setFeedbackToast(null), 3000);
   }
-
-  const nowGuidance = useMemo(
-    () => (result ? buildNowGuidance(result.hourly) : null),
-    [result]
-  );
 
   const filteredAnalysisHistory = useMemo(() => {
     const q = historyFilter.trim().toLowerCase();
@@ -377,13 +390,135 @@ export default function App() {
         </div>
       )}
 
+      {/* POPUP COMPARATIVO MULTI-REGIÃO */}
+      {showComparisonModal && comparison && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0A192F]/50 backdrop-blur-xs p-0 sm:p-4">
+          <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[88vh] overflow-y-auto space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0E9F6E]">
+                  <Zap className="h-4 w-4 text-[#00C86B]" />
+                  Comparativo Agora ({comparison.hourLabel})
+                </span>
+                <h2 className="text-lg font-extrabold text-[#0A192F] mt-0.5">
+                  Onde vale mais a pena rodar agora
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowComparisonModal(false)}
+                className="rounded-xl bg-slate-100 p-2 text-[#5A6B7C] hover:text-[#0A192F]"
+                aria-label="Fechar popup"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {comparison.bestNow.length > 0 && (
+              <div className="rounded-2xl border border-[#00C86B]/40 bg-emerald-50/70 p-4 space-y-2">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-[#0E9F6E] flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Melhor região para rodar AGORA
+                </p>
+                {comparison.bestNow.map((item) => (
+                  <button
+                    key={item.target.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTargetId(item.target.id);
+                      setSelectedHour(item.nowSlot);
+                      setShowComparisonModal(false);
+                    }}
+                    className="w-full text-left rounded-xl bg-white/90 border border-[#00C86B]/30 px-3.5 py-2.5 hover:border-[#00C86B] transition"
+                  >
+                    <p className="text-sm font-extrabold text-[#0A192F]">
+                      {formatTargetLabel(item.target)}
+                    </p>
+                    <p className="text-xs text-[#5A6B7C] mt-0.5">{item.nowSlot.tip}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {comparison.moderateNow.length > 0 && (
+              <div className="rounded-2xl border border-[#FFA000]/40 bg-amber-50/70 p-4 space-y-2">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-[#B45309]">
+                  {comparison.bestNow.length === 0
+                    ? 'Melhores opções agora (Demanda Moderada)'
+                    : 'Movimento moderado agora'}
+                </p>
+                {comparison.moderateNow.map((item) => (
+                  <button
+                    key={item.target.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTargetId(item.target.id);
+                      setSelectedHour(item.nowSlot);
+                      setShowComparisonModal(false);
+                    }}
+                    className="w-full text-left rounded-xl bg-white/90 border border-[#FFA000]/30 px-3.5 py-2.5 hover:border-[#FFA000] transition"
+                  >
+                    <p className="text-sm font-extrabold text-[#0A192F]">
+                      {formatTargetLabel(item.target)}
+                    </p>
+                    <p className="text-xs text-[#5A6B7C] mt-0.5">
+                      {item.nextBetterHourLabel
+                        ? `Fica Alta a partir das ${item.nextBetterHourLabel}. `
+                        : ''}
+                      {item.nowSlot.tip}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {comparison.avoidNow.length > 0 && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-[#5A6B7C]">
+                  Não está tão bom agora (pouca demanda)
+                </p>
+                {comparison.avoidNow.map((item) => (
+                  <button
+                    key={item.target.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTargetId(item.target.id);
+                      setSelectedHour(item.nowSlot);
+                      setShowComparisonModal(false);
+                    }}
+                    className="w-full text-left rounded-xl bg-white border border-slate-200 px-3.5 py-2.5 hover:border-slate-300 transition"
+                  >
+                    <p className="text-sm font-bold text-[#0A192F]">
+                      {formatTargetLabel(item.target)}
+                    </p>
+                    <p className="text-xs text-[#5A6B7C] mt-0.5">
+                      {item.nextBetterHourLabel
+                        ? `Melhora a partir das ${item.nextBetterHourLabel} (${LEVEL_STYLES[item.nextBetterLevel || 'moderada'].label}).`
+                        : 'Sem pico forte previsto nas próximas horas.'}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowComparisonModal(false)}
+              className="w-full rounded-2xl bg-[#0A192F] py-3 text-sm font-extrabold text-white hover:bg-[#0E9F6E] transition"
+            >
+              Fechar e ver detalhes por região
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="mx-auto max-w-4xl px-4 pt-5 space-y-5">
         {tab === 'radar' ? (
           <>
             {savedRegions.length > 0 && (
               <section className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm">
                 <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#5A6B7C]">
-                  Regiões Salvas
+                  Combos e Regiões Salvas
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {savedRegions.map((reg) => (
@@ -412,9 +547,9 @@ export default function App() {
               </section>
             )}
 
-            {/* Filtro Rápido com Estado, Cidade completa (IBGE) e Bairros */}
+            {/* Formulário Multi-Município e Multi-Bairro */}
             <form
-              onSubmit={(e) => handleAnalyze(e, false)}
+              onSubmit={handleAnalyze}
               className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 space-y-4 shadow-sm"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -423,7 +558,7 @@ export default function App() {
                     <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#00C86B]/15 text-[#0E9F6E]">
                       <MapPin className="h-4 w-4" />
                     </span>
-                    Escolha a Região para Analisar
+                    Monte sua Região (pode misturar cidades!)
                   </h1>
                   <p className="text-xs font-semibold text-[#0E9F6E] mt-1">
                     Período detectado hoje: {autoPeriod.periodLabel}
@@ -435,11 +570,10 @@ export default function App() {
                   className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-bold text-[#0A192F] hover:border-[#00C86B] hover:text-[#0E9F6E] transition"
                 >
                   <Bookmark className="h-3.5 w-3.5" />
-                  Salvar Região
+                  Salvar Combo
                 </button>
               </div>
 
-              {/* Estado + Cidade (lista completa IBGE) */}
               <div className="grid gap-3 sm:grid-cols-12">
                 <div className="sm:col-span-4">
                   <label className="mb-1 block text-xs font-bold text-[#5A6B7C]">Estado (UF)</label>
@@ -448,7 +582,6 @@ export default function App() {
                     onChange={(e) => {
                       setSelectedUf(e.target.value);
                       setSelectedCity('');
-                      setNeighborhoods([]);
                     }}
                     className="w-full rounded-2xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-3 text-sm font-medium text-[#0A192F] focus:border-[#00C86B] focus:bg-white focus:outline-none"
                   >
@@ -473,10 +606,9 @@ export default function App() {
                     placeholder={
                       selectedUf
                         ? 'Digite ou selecione a cidade na lista...'
-                        : 'Escolha o estado ou digite sua cidade...'
+                        : 'Escolha o estado ou digite a cidade...'
                     }
                     className="w-full rounded-2xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 text-sm font-medium text-[#0A192F] placeholder-[#5A6B7C]/70 focus:border-[#00C86B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00C86B]/20"
-                    required
                   />
                   <datalist id="ibge-cities-list">
                     {cities.map((c) => (
@@ -486,10 +618,9 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Bairro + botão principal */}
               <div className="space-y-2">
                 <label className="block text-xs font-bold text-[#5A6B7C]">
-                  Bairro(s) da região (opcional — deixe em branco para cidade toda)
+                  Bairro (toque em "+" para ir somando bairros de várias cidades)
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2.5">
                   <div className="relative flex flex-1 gap-2">
@@ -505,7 +636,7 @@ export default function App() {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
-                          addNeighborhood();
+                          addTarget();
                           setShowNeighborhoodDropdown(false);
                         }
                       }}
@@ -527,7 +658,7 @@ export default function App() {
                               type="button"
                               onMouseDown={(e) => {
                                 e.preventDefault();
-                                addNeighborhood(s);
+                                addTarget(s);
                                 setShowNeighborhoodDropdown(false);
                               }}
                               className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#0A192F] hover:bg-emerald-50 hover:text-[#0E9F6E]"
@@ -541,13 +672,14 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        addNeighborhood();
+                        addTarget();
                         setShowNeighborhoodDropdown(false);
                       }}
-                      className="flex items-center justify-center rounded-2xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 text-[#0E9F6E] font-bold hover:border-[#00C86B] hover:bg-emerald-50 transition"
-                      title="Adicionar bairro à lista"
+                      className="flex items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 text-xs font-extrabold text-[#0E9F6E] hover:border-[#00C86B] hover:bg-emerald-50 transition shrink-0"
+                      title="Adicionar bairro/cidade à análise"
                     >
                       <Plus className="h-4 w-4" />
+                      Add
                     </button>
                   </div>
 
@@ -561,19 +693,24 @@ export default function App() {
                   </button>
                 </div>
 
-                {neighborhoods.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {neighborhoods.map((b) => (
-                      <span
-                        key={b}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#00C86B]/30 bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#0E9F6E]"
-                      >
-                        {b}
-                        <button type="button" onClick={() => removeNeighborhood(b)}>
-                          <X className="h-3 w-3" />
-                        </button>
-                      </span>
-                    ))}
+                {targets.length > 0 && (
+                  <div className="pt-2 space-y-1.5">
+                    <p className="text-[11px] font-bold text-[#5A6B7C]">
+                      Regiões na sua análise ({targets.length}):
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {targets.map((t) => (
+                        <span
+                          key={t.id}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#00C86B]/30 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#0E9F6E]"
+                        >
+                          {formatTargetLabel(t)}
+                          <button type="button" onClick={() => removeTarget(t.id)}>
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -648,24 +785,84 @@ export default function App() {
               </div>
             </form>
 
-            {result && nowGuidance && (
+            {comparison && activeResult && (
               <div className="space-y-5">
-                {/* NOVO CARD: Como está AGORA + A partir de que horas melhora */}
-                <section className={`rounded-3xl border p-5 shadow-sm space-y-2 ${LEVEL_STYLES[nowGuidance.nowSlot.level].nowBg}`}>
+                {/* Barra de Comparativo + Seletor de Região Individual */}
+                {comparison.results.length >= 2 && (
+                  <section className="rounded-3xl border border-[#00C86B]/30 bg-white p-4 shadow-sm space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-[#0E9F6E] flex items-center gap-1.5">
+                        <Layers className="h-4 w-4" />
+                        Comparando {comparison.results.length} regiões ({comparison.hourLabel})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowComparisonModal(true)}
+                        className="rounded-xl bg-[#00C86B] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#0E9F6E] transition"
+                      >
+                        Abrir Popup Comparativo
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {comparison.results.map((item) => {
+                        const isSel = item.target.id === activeResult.target.id;
+                        const st = LEVEL_STYLES[item.nowSlot.level];
+                        return (
+                          <button
+                            key={item.target.id}
+                            type="button"
+                            onClick={() => {
+                              setActiveTargetId(item.target.id);
+                              setSelectedHour(item.nowSlot);
+                            }}
+                            className={`flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-bold transition ${
+                              isSel
+                                ? 'border-[#0A192F] bg-[#0A192F] text-white'
+                                : 'border-slate-200 bg-[#F8FAFC] text-[#0A192F] hover:border-slate-300'
+                            }`}
+                          >
+                            <span className={`h-2.5 w-2.5 rounded-full ${st.bar}`} />
+                            <span>{formatTargetLabel(item.target)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {/* Leitura do Momento da região selecionada */}
+                <section
+                  className={`rounded-3xl border p-5 shadow-sm space-y-2 ${
+                    LEVEL_STYLES[activeResult.nowSlot.level].nowBg
+                  }`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0A192F]">
                       <Zap className="h-4 w-4 text-[#00C86B]" />
-                      Leitura do Momento
+                      Agora em {formatTargetLabel(activeResult.target)}
                     </span>
-                    <span className={`rounded-full border px-3 py-0.5 text-xs font-extrabold ${LEVEL_STYLES[nowGuidance.nowSlot.level].badge}`}>
-                      {LEVEL_STYLES[nowGuidance.nowSlot.level].label} agora
+                    <span
+                      className={`rounded-full border px-3 py-0.5 text-xs font-extrabold ${
+                        LEVEL_STYLES[activeResult.nowSlot.level].badge
+                      }`}
+                    >
+                      {LEVEL_STYLES[activeResult.nowSlot.level].label} agora
                     </span>
                   </div>
                   <p className="text-lg sm:text-xl font-extrabold text-[#0A192F]">
-                    {nowGuidance.headline}
+                    Agora ({activeResult.nowSlot.label}):{' '}
+                    {activeResult.nowSlot.level === 'alta'
+                      ? 'Demanda Alta!'
+                      : activeResult.nowSlot.level === 'moderada'
+                        ? 'Demanda Moderada'
+                        : 'Pouca demanda'}
                   </p>
                   <p className="text-xs sm:text-sm font-semibold text-[#5A6B7C]">
-                    {nowGuidance.subline}
+                    {activeResult.nextBetterHourLabel
+                      ? `Melhora a partir das ${activeResult.nextBetterHourLabel} (${LEVEL_STYLES[activeResult.nextBetterLevel || 'moderada'].label}). `
+                      : ''}
+                    {activeResult.nowSlot.tip}
                   </p>
                 </section>
 
@@ -682,25 +879,28 @@ export default function App() {
                 <section className="rounded-3xl border border-[#00C86B]/30 bg-white p-5 space-y-2.5 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-extrabold uppercase tracking-wider text-[#0E9F6E]">
-                      {result.neighborhoods.join(', ')} • {result.city}
+                      {formatTargetLabel(activeResult.target)} •{' '}
+                      {activeResult.analysis.periodLabel || SCENARIO_LABELS[activeResult.analysis.scenario]}
                     </span>
                     <span className="rounded-full bg-[#F8FAFC] px-3 py-0.5 text-[11px] font-semibold text-[#5A6B7C] border border-slate-200">
-                      {result.source === 'ia_gemini' ? 'IA + Clima Real' : 'Motor Regional + Clima'}
+                      {activeResult.analysis.source === 'ia_gemini'
+                        ? 'IA + Clima Real'
+                        : 'Motor Regional + Clima'}
                     </span>
                   </div>
                   <p className="text-base sm:text-lg font-extrabold text-[#0A192F]">
-                    {result.goldenSummary}
+                    {activeResult.analysis.goldenSummary}
                   </p>
-                  {result.realPolesSummary && (
+                  {activeResult.analysis.realPolesSummary && (
                     <p className="flex items-start gap-1.5 text-xs font-medium text-[#0E9F6E]">
                       <Compass className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                      <span>{result.realPolesSummary}</span>
+                      <span>{activeResult.analysis.realPolesSummary}</span>
                     </p>
                   )}
-                  {result.weatherSummary && (
+                  {activeResult.analysis.weatherSummary && (
                     <p className="flex items-center gap-1.5 text-xs font-medium text-sky-700">
                       <CloudRain className="h-3.5 w-3.5 shrink-0 text-sky-600" />
-                      {result.weatherSummary}
+                      {activeResult.analysis.weatherSummary}
                     </p>
                   )}
                 </section>
@@ -709,7 +909,7 @@ export default function App() {
                 <section className="rounded-3xl border border-slate-200/90 bg-white p-5 space-y-3.5 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-extrabold text-[#0A192F]">
-                      Previsão Hora a Hora (toque na hora para detalhes)
+                      Previsão Hora a Hora — {activeResult.target.neighborhood}
                     </h2>
                     <div className="flex items-center gap-3 text-[11px] font-semibold text-[#5A6B7C]">
                       <span className="flex items-center gap-1">
@@ -725,7 +925,7 @@ export default function App() {
                   </div>
 
                   <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
-                    {result.hourly.map((slot) => {
+                    {activeResult.analysis.hourly.map((slot) => {
                       const st = LEVEL_STYLES[slot.level];
                       const isSel = selectedHour?.hour === slot.hour;
                       return (
@@ -779,7 +979,7 @@ export default function App() {
 
                       <div className="pt-2.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-medium text-[#5A6B7C]">
-                          Como foi esse horário na prática? (salva no histórico):
+                          Como foi esse horário em {activeResult.target.neighborhood}?
                         </span>
                         <div className="flex gap-1.5">
                           {(['alta', 'moderada', 'baixa'] as DemandLevel[]).map((lvl) => (
@@ -800,7 +1000,7 @@ export default function App() {
 
                 {/* Janelas */}
                 <section className="grid gap-3 sm:grid-cols-2">
-                  {result.windows.map((w) => {
+                  {activeResult.analysis.windows.map((w) => {
                     const st = LEVEL_STYLES[w.level];
                     return (
                       <div
@@ -820,30 +1020,6 @@ export default function App() {
                       </div>
                     );
                   })}
-                </section>
-
-                {/* Resumo estratégico dos bairros */}
-                <section className="rounded-3xl border border-slate-200/90 bg-white p-5 space-y-3 shadow-sm">
-                  <h2 className="text-sm font-extrabold text-[#0A192F]">Estratégia por Bairro</h2>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {result.neighborhoodInsights.map((b) => (
-                      <div
-                        key={b.neighborhood}
-                        className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-extrabold text-[#0A192F]">
-                            {b.neighborhood}
-                          </span>
-                          <span className="rounded-full bg-[#00C86B]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#0E9F6E]">
-                            {b.bestPeriod}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#5A6B7C] font-semibold">{b.profile}</p>
-                        <p className="text-xs text-[#0A192F]">{b.tip}</p>
-                      </div>
-                    ))}
-                  </div>
                 </section>
               </div>
             )}
@@ -953,17 +1129,21 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           const parts = item.city.split(' - ');
-                          if (parts.length === 2 && parts[1].length === 2) {
-                            setSelectedUf(parts[1]);
-                            setSelectedCity(parts[0]);
-                          } else {
-                            setSelectedCity(item.city);
-                          }
-                          setNeighborhoods(item.neighborhoods);
+                          const uf = parts.length === 2 && parts[1].length === 2 ? parts[1] : '';
+                          const city = uf ? parts[0] : item.city;
+                          const loadedTargets: RegionTarget[] = item.neighborhoods.map((n, idx) => ({
+                            id: `${Date.now()}_${idx}`,
+                            uf,
+                            city,
+                            neighborhood: n,
+                          }));
+                          setTargets(loadedTargets);
+                          setSelectedUf(uf);
+                          setSelectedCity(city);
                           setScenario(item.scenario);
                           setLowDemandSeason(item.lowDemandSeason);
-                          setResult(item.result);
                           setTab('radar');
+                          runAnalysis(loadedTargets, false);
                         }}
                         className="rounded-xl border border-[#00C86B]/40 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-[#0E9F6E] hover:bg-[#00C86B] hover:text-white transition"
                       >

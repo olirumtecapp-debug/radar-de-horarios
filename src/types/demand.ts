@@ -8,6 +8,13 @@ export type DayScenario =
   | 'feriado'
   | 'vespera_festividade';
 
+export interface RegionTarget {
+  id: string;
+  uf: string;
+  city: string;
+  neighborhood: string; // pode ser igual à cidade se for cidade inteira
+}
+
 export interface RealPolesCounts {
   hospitals: number;
   commerce: number;
@@ -67,10 +74,27 @@ export interface DemandAnalysisResult {
   neighborhoodInsights: NeighborhoodInsight[];
 }
 
+export interface RegionTargetResult {
+  target: RegionTarget;
+  analysis: DemandAnalysisResult;
+  nowSlot: HourlySlot;
+  nextBetterHourLabel?: string;
+  nextBetterLevel?: DemandLevel;
+}
+
+export interface MultiRegionComparison {
+  hourLabel: string;
+  bestNow: RegionTargetResult[];
+  moderateNow: RegionTargetResult[];
+  avoidNow: RegionTargetResult[];
+  results: RegionTargetResult[];
+}
+
 export interface SavedRegion {
   id: string;
   city: string;
   neighborhoods: string[];
+  targets?: RegionTarget[];
   createdAt: string;
 }
 

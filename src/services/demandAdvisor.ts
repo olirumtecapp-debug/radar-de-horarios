@@ -5,9 +5,12 @@ import {
   DemandAnalysisResult,
   DemandLevel,
   HourlySlot,
+  MultiRegionComparison,
   NeighborhoodInsight,
   RealPolesCounts,
   RegionHistoryEntry,
+  RegionTarget,
+  RegionTargetResult,
   SavedRegion,
   TimeWindowBlock,
 } from '../types/demand';
@@ -499,6 +502,77 @@ export async function analyzeDemand(
   return result;
 }
 
+export async function analyzeMultiRegions(
+  targets: RegionTarget[],
+  options: {
+    scenario: DayScenario;
+    lowDemandSeason: boolean;
+    localEvent?: string;
+  },
+  forceRefresh = false
+): Promise<MultiRegionComparison> {
+  const currentHour = new Date().getHours();
+  const hourLabel = `${currentHour.toString().padStart(2, '0')}h`;
+
+  const results: RegionTargetResult[] = await Promise.all(
+    targets.map(async (target) => {
+      const cityLabel = target.uf ? `${target.city} - ${target.uf}` : target.city;
+      const analysis = await analyzeDemand(
+        {
+          city: cityLabel,
+          neighborhoods: [target.neighborhood],
+          scenario: options.scenario,
+          lowDemandSeason: options.lowDemandSeason,
+          localEvent: options.localEvent,
+        },
+        forceRefresh
+      );
+
+      const nowSlot = analysis.hourly[currentHour] ?? analysis.hourly[0];
+      let nextBetterHourLabel: string | undefined;
+      let nextBetterLevel: DemandLevel | undefined;
+
+      if (nowSlot.level !== 'alta') {
+        for (let offset = 1; offset <= 18; offset++) {
+          const candidate = analysis.hourly[(currentHour + offset) % 24];
+          if (candidate.level === 'alta') {
+            nextBetterHourLabel = candidate.label;
+            nextBetterLevel = candidate.level;
+            break;
+          }
+        }
+        if (!nextBetterHourLabel && nowSlot.level === 'baixa') {
+          for (let offset = 1; offset <= 18; offset++) {
+            const candidate = analysis.hourly[(currentHour + offset) % 24];
+            if (candidate.level === 'moderada') {
+              nextBetterHourLabel = candidate.label;
+              nextBetterLevel = candidate.level;
+              break;
+            }
+          }
+        }
+      }
+
+      return {
+        target,
+        analysis,
+        nowSlot,
+        nextBetterHourLabel,
+        nextBetterLevel,
+      };
+    })
+  );
+
+  const sorted = [...results].sort((a, b) => b.nowSlot.score - a.nowSlot.score);
+  return {
+    hourLabel,
+    bestNow: sorted.filter((r) => r.nowSlot.level === 'alta'),
+    moderateNow: sorted.filter((r) => r.nowSlot.level === 'moderada'),
+    avoidNow: sorted.filter((r) => r.nowSlot.level === 'baixa'),
+    results: sorted,
+  };
+}
+
 export function getSavedRegions(): SavedRegion[] {
   try {
     const raw = localStorage.getItem(SAVED_REGIONS_KEY);
@@ -508,15 +582,27 @@ export function getSavedRegions(): SavedRegion[] {
   }
 }
 
-export function saveRegionFavorite(city: string, neighborhoods: string[]): SavedRegion[] {
+export function saveRegionFavorite(
+  city: string,
+  neighborhoods: string[],
+  targets?: RegionTarget[]
+): SavedRegion[] {
   const list = getSavedRegions();
-  const key = normalizeRegionKey(city, neighborhoods);
-  const filtered = list.filter((r) => normalizeRegionKey(r.city, r.neighborhoods) !== key);
+  const key = targets && targets.length > 0
+    ? targets.map((t) => `${t.city.toLowerCase()}::${t.neighborhood.toLowerCase()}`).sort().join('|')
+    : normalizeRegionKey(city, neighborhoods);
+  const filtered = list.filter((r) => {
+    const rKey = r.targets && r.targets.length > 0
+      ? r.targets.map((t) => `${t.city.toLowerCase()}::${t.neighborhood.toLowerCase()}`).sort().join('|')
+      : normalizeRegionKey(r.city, r.neighborhoods);
+    return rKey !== key;
+  });
   const updated: SavedRegion[] = [
     {
       id: Date.now().toString(),
       city: city.trim(),
       neighborhoods,
+      targets,
       createdAt: new Date().toISOString(),
     },
     ...filtered,
