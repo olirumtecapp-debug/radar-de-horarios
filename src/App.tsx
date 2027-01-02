@@ -40,28 +40,28 @@ import {
 
 const LEVEL_STYLES: Record<
   DemandLevel,
-  { label: string; badge: string; bar: string; border: string; text: string }
+  { label: string; badge: string; bar: string; border: string; pillBg: string }
 > = {
   alta: {
     label: 'Alta',
-    badge: 'bg-[#00C86B]/20 text-[#00C86B] border-[#00C86B]/40',
+    badge: 'bg-[#00C86B]/15 text-[#0E9F6E] border-[#00C86B]/40',
     bar: 'bg-[#00C86B]',
-    border: 'border-[#00C86B]/40',
-    text: 'text-[#00C86B]',
+    border: 'border-[#00C86B]/35',
+    pillBg: 'bg-emerald-50/70',
   },
   moderada: {
     label: 'Moderada',
-    badge: 'bg-[#FFA000]/20 text-[#FFA000] border-[#FFA000]/40',
+    badge: 'bg-[#FFA000]/15 text-[#B45309] border-[#FFA000]/45',
     bar: 'bg-[#FFA000]',
     border: 'border-[#FFA000]/40',
-    text: 'text-[#FFA000]',
+    pillBg: 'bg-amber-50/70',
   },
   baixa: {
     label: 'Baixa',
-    badge: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
-    bar: 'bg-slate-600',
-    border: 'border-slate-700',
-    text: 'text-rose-400',
+    badge: 'bg-slate-100 text-[#5A6B7C] border-slate-300',
+    bar: 'bg-slate-300',
+    border: 'border-slate-200',
+    pillBg: 'bg-slate-50',
   },
 };
 
@@ -217,25 +217,24 @@ export default function App() {
   }, [realHistory, historyFilter]);
 
   return (
-    <div className="min-h-screen bg-[#0F172A] text-slate-100 pb-14">
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-[#0A192F]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
-          <div className="rounded-xl bg-white px-2.5 py-1 shadow-sm">
-            <img
-              src="/logo-turnocerto.png"
-              alt="TurnoCerto — Radar de Horários"
-              className="h-9 w-auto object-contain"
-            />
-          </div>
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0A192F] pb-14">
+      {/* Header Clean Branco integrado com a Logo */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-2.5">
+          <img
+            src="/logo-turnocerto.png"
+            alt="TurnoCerto — Radar de Horários"
+            className="h-10 sm:h-11 w-auto object-contain"
+          />
 
-          <nav className="flex rounded-xl bg-[#1E293B] p-1 border border-slate-700/70">
+          <nav className="flex rounded-2xl bg-slate-100 p-1 border border-slate-200/70">
             <button
               type="button"
               onClick={() => setTab('radar')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                 tab === 'radar'
-                  ? 'bg-[#00C86B] text-[#0A192F]'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-[#00C86B] text-white shadow-sm'
+                  : 'text-[#5A6B7C] hover:text-[#0A192F]'
               }`}
             >
               <Clock className="h-3.5 w-3.5" />
@@ -244,10 +243,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setTab('historico')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                 tab === 'historico'
-                  ? 'bg-[#00C86B] text-[#0A192F]'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-[#00C86B] text-white shadow-sm'
+                  : 'text-[#5A6B7C] hover:text-[#0A192F]'
               }`}
             >
               <History className="h-3.5 w-3.5" />
@@ -258,7 +257,7 @@ export default function App() {
       </header>
 
       {feedbackToast && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-xl border border-[#00C86B]/50 bg-[#0A192F] px-4 py-2.5 text-sm font-medium text-[#00C86B] shadow-xl">
+        <div className="fixed bottom-4 right-4 z-50 rounded-2xl border border-[#00C86B]/30 bg-[#0A192F] px-4 py-2.5 text-sm font-semibold text-[#00C86B] shadow-xl">
           {feedbackToast}
         </div>
       )}
@@ -267,27 +266,27 @@ export default function App() {
         {tab === 'radar' ? (
           <>
             {savedRegions.length > 0 && (
-              <section className="rounded-2xl border border-slate-800 bg-[#1E293B]/70 p-3.5">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#5A6B7C]">
+              <section className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm">
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#5A6B7C]">
                   Regiões Salvas
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {savedRegions.map((reg) => (
                     <div
                       key={reg.id}
-                      className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#0F172A] px-2.5 py-1.5 text-xs"
+                      className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs"
                     >
                       <button
                         type="button"
                         onClick={() => handleLoadRegion(reg)}
-                        className="font-medium text-slate-200 hover:text-[#00C86B]"
+                        className="font-semibold text-[#0A192F] hover:text-[#0E9F6E]"
                       >
                         {reg.neighborhoods[0] || reg.city} • {reg.city}
                       </button>
                       <button
                         type="button"
                         onClick={() => setSavedRegions(removeSavedRegion(reg.id))}
-                        className="text-slate-500 hover:text-rose-400"
+                        className="text-[#5A6B7C] hover:text-rose-500"
                         title="Remover favorito"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -298,28 +297,30 @@ export default function App() {
               </section>
             )}
 
-            {/* Busca Ultra-Rápida (1 campo + 1 clique) */}
+            {/* Card Principal Clean */}
             <form
               onSubmit={(e) => handleAnalyze(e, false)}
-              className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 sm:p-5 space-y-3.5 shadow-lg"
+              className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 space-y-4 shadow-sm"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h1 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                    <MapPin className="h-5 w-5 text-[#00C86B]" />
+                  <h1 className="text-lg sm:text-xl font-extrabold text-[#0A192F] flex items-center gap-2">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#00C86B]/15 text-[#0E9F6E]">
+                      <MapPin className="h-4 w-4" />
+                    </span>
                     Onde você quer rodar?
                   </h1>
-                  <p className="text-xs text-[#00C86B] font-medium mt-0.5">
-                    Detectado hoje: {autoPeriod.periodLabel}
+                  <p className="text-xs font-semibold text-[#0E9F6E] mt-1">
+                    Período detectado: {autoPeriod.periodLabel}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleSaveRegion}
-                  className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-[#00C86B] hover:text-[#00C86B] transition"
+                  className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs font-bold text-[#0A192F] hover:border-[#00C86B] hover:text-[#0E9F6E] transition"
                 >
                   <Bookmark className="h-3.5 w-3.5" />
-                  Salvar
+                  Salvar Região
                 </button>
               </div>
 
@@ -329,25 +330,24 @@ export default function App() {
                   value={quickQuery}
                   onChange={(e) => setQuickQuery(e.target.value)}
                   placeholder="Ex: Baeta Neves, São Bernardo ou Jd. Petroni"
-                  className="flex-1 rounded-xl border border-slate-700 bg-[#0F172A] px-3.5 py-3 text-sm text-white placeholder-slate-500 focus:border-[#00C86B] focus:outline-none"
+                  className="flex-1 rounded-2xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 text-sm font-medium text-[#0A192F] placeholder-[#5A6B7C]/70 focus:border-[#00C86B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00C86B]/20"
                   required
                 />
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-[#00C86B] px-5 py-3 text-sm font-bold text-[#0A192F] hover:bg-[#0E9F6E] hover:text-white transition disabled:opacity-60 shrink-0"
+                  className="flex items-center justify-center gap-2 rounded-2xl bg-[#00C86B] px-6 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-[#0E9F6E] transition disabled:opacity-60 shrink-0"
                 >
                   <Sparkles className="h-4 w-4" />
                   {loading ? 'Analisando...' : 'Ver Melhores Horários'}
                 </button>
               </div>
 
-              {/* Ajuste rápido opcional (recolhido por padrão para agilidade) */}
               <div>
                 <button
                   type="button"
                   onClick={() => setShowAdvanced((v) => !v)}
-                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-[#5A6B7C] hover:text-[#0A192F] transition"
                 >
                   {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                   {showAdvanced
@@ -356,16 +356,16 @@ export default function App() {
                 </button>
 
                 {showAdvanced && (
-                  <div className="mt-3 pt-3 border-t border-slate-800 space-y-3">
+                  <div className="mt-3.5 pt-3.5 border-t border-slate-100 space-y-3">
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1 block text-xs font-semibold text-slate-300">
+                        <label className="mb-1 block text-xs font-bold text-[#5A6B7C]">
                           Cenário do dia
                         </label>
                         <select
                           value={scenario}
                           onChange={(e) => setScenario(e.target.value as DayScenario)}
-                          className="w-full rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2.5 text-sm text-white focus:border-[#00C86B] focus:outline-none"
+                          className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2.5 text-sm font-medium text-[#0A192F] focus:border-[#00C86B] focus:outline-none"
                         >
                           {Object.entries(SCENARIO_LABELS).map(([k, label]) => (
                             <option key={k} value={k}>
@@ -380,8 +380,8 @@ export default function App() {
                         onClick={() => setLowDemandSeason((v) => !v)}
                         className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition ${
                           lowDemandSeason
-                            ? 'border-[#FFA000]/60 bg-[#FFA000]/10 text-[#FFA000]'
-                            : 'border-slate-700 bg-[#0F172A] text-slate-300'
+                            ? 'border-[#FFA000]/50 bg-amber-50 text-[#B45309]'
+                            : 'border-slate-200 bg-[#F8FAFC] text-[#5A6B7C]'
                         }`}
                       >
                         <div className="flex items-center gap-2">
@@ -392,8 +392,8 @@ export default function App() {
                           </div>
                         </div>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            lowDemandSeason ? 'bg-[#FFA000] text-[#0A192F]' : 'bg-slate-700 text-slate-300'
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                            lowDemandSeason ? 'bg-[#FFA000] text-white' : 'bg-slate-200 text-[#5A6B7C]'
                           }`}
                         >
                           {lowDemandSeason ? 'Ativo' : 'Off'}
@@ -402,7 +402,7 @@ export default function App() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-300">
+                      <label className="mb-1 block text-xs font-bold text-[#5A6B7C]">
                         Bairros extras ao redor (opcional)
                       </label>
                       <div className="flex gap-2">
@@ -417,12 +417,12 @@ export default function App() {
                             }
                           }}
                           placeholder="Ex: Jd. Petroni, Centro, Rudge Ramos..."
-                          className="flex-1 rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-[#00C86B] focus:outline-none"
+                          className="flex-1 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2 text-sm text-[#0A192F] placeholder-[#5A6B7C]/70 focus:border-[#00C86B] focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={addNeighborhood}
-                          className="flex items-center justify-center rounded-xl bg-[#0E9F6E] px-3 py-2 text-white hover:bg-[#00C86B] hover:text-[#0A192F] transition"
+                          className="flex items-center justify-center rounded-xl bg-[#0E9F6E] px-3 py-2 text-white hover:bg-[#00C86B] transition"
                           aria-label="Adicionar bairro"
                         >
                           <Plus className="h-4 w-4" />
@@ -433,7 +433,7 @@ export default function App() {
                           {neighborhoods.map((b) => (
                             <span
                               key={b}
-                              className="inline-flex items-center gap-1 rounded-full border border-[#00C86B]/30 bg-[#00C86B]/10 px-2.5 py-1 text-xs font-medium text-[#00C86B]"
+                              className="inline-flex items-center gap-1 rounded-full border border-[#00C86B]/30 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-[#0E9F6E]"
                             >
                               {b}
                               <button type="button" onClick={() => removeNeighborhood(b)}>
@@ -450,7 +450,7 @@ export default function App() {
                       value={localEvent}
                       onChange={(e) => setLocalEvent(e.target.value)}
                       placeholder="Evento ou observação local (ex: show, chuva forte, comércio fecha cedo)"
-                      className="w-full rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#00C86B] focus:outline-none"
+                      className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 py-2.5 text-sm text-[#0A192F] placeholder-[#5A6B7C]/70 focus:border-[#00C86B] focus:outline-none"
                     />
                   </div>
                 )}
@@ -459,47 +459,49 @@ export default function App() {
 
             {result && (
               <div className="space-y-5">
-                <div className="flex items-start gap-2.5 rounded-2xl border border-[#FFA000]/30 bg-[#FFA000]/10 p-3.5 text-xs text-amber-200">
+                <div className="flex items-start gap-2.5 rounded-2xl border border-[#FFA000]/35 bg-amber-50/80 p-3.5 text-xs text-[#92400E]">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-[#FFA000] mt-0.5" />
                   <p>
-                    Expectativa estimada com base em polos reais mapeados na região, calendário do
-                    período, clima e seu histórico. Não representa dados oficiais em tempo real de
-                    99 ou Uber.
+                    Expectativa estimada com base em padrões regionais, calendário do período,
+                    clima e seu histórico. Não representa dados oficiais em tempo real de 99 ou
+                    Uber.
                   </p>
                 </div>
 
-                {/* Resumo + Mapa Real + Clima */}
-                <section className="rounded-2xl border border-[#00C86B]/30 bg-[#1E293B] p-4 space-y-2.5">
+                {/* Resumo Principal */}
+                <section className="rounded-3xl border border-[#00C86B]/30 bg-white p-5 space-y-2.5 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#00C86B]">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#0E9F6E]">
                       {result.neighborhoods.join(', ')} • {result.periodLabel || SCENARIO_LABELS[result.scenario]}
                     </span>
-                    <span className="rounded-full bg-[#0F172A] px-2.5 py-0.5 text-[11px] text-slate-300 border border-slate-700">
-                      {result.source === 'ia_gemini' ? 'IA + Mapa Real + Clima' : 'Mapa Real + Clima'}
+                    <span className="rounded-full bg-[#F8FAFC] px-3 py-0.5 text-[11px] font-semibold text-[#5A6B7C] border border-slate-200">
+                      {result.source === 'ia_gemini' ? 'IA + Clima Real' : 'Motor Regional + Clima'}
                     </span>
                   </div>
-                  <p className="text-sm sm:text-base font-bold text-white">{result.goldenSummary}</p>
+                  <p className="text-base sm:text-lg font-extrabold text-[#0A192F]">
+                    {result.goldenSummary}
+                  </p>
                   {result.realPolesSummary && (
-                    <p className="flex items-start gap-1.5 text-xs text-emerald-300">
+                    <p className="flex items-start gap-1.5 text-xs font-medium text-[#0E9F6E]">
                       <Compass className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                       <span>{result.realPolesSummary}</span>
                     </p>
                   )}
                   {result.weatherSummary && (
-                    <p className="flex items-center gap-1.5 text-xs text-sky-300">
-                      <CloudRain className="h-3.5 w-3.5 shrink-0" />
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-sky-700">
+                      <CloudRain className="h-3.5 w-3.5 shrink-0 text-sky-600" />
                       {result.weatherSummary}
                     </p>
                   )}
                 </section>
 
                 {/* Grade Hora a Hora */}
-                <section className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 space-y-3">
+                <section className="rounded-3xl border border-slate-200/90 bg-white p-5 space-y-3.5 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-sm font-bold text-white">
-                      Previsão Hora a Hora (toque na hora para detalhes e calibração)
+                    <h2 className="text-sm font-extrabold text-[#0A192F]">
+                      Previsão Hora a Hora (toque na hora para detalhes)
                     </h2>
-                    <div className="flex items-center gap-3 text-[11px] text-slate-300">
+                    <div className="flex items-center gap-3 text-[11px] font-semibold text-[#5A6B7C]">
                       <span className="flex items-center gap-1">
                         <span className="h-2.5 w-2.5 rounded-full bg-[#00C86B]" /> Alta
                       </span>
@@ -507,7 +509,7 @@ export default function App() {
                         <span className="h-2.5 w-2.5 rounded-full bg-[#FFA000]" /> Moderada
                       </span>
                       <span className="flex items-center gap-1">
-                        <span className="h-2.5 w-2.5 rounded-full bg-slate-600" /> Baixa
+                        <span className="h-2.5 w-2.5 rounded-full bg-slate-300" /> Baixa
                       </span>
                     </div>
                   </div>
@@ -523,14 +525,14 @@ export default function App() {
                           onClick={() => setSelectedHour(slot)}
                           className={`flex flex-col items-center rounded-xl border p-1.5 transition ${
                             isSel
-                              ? 'border-white bg-[#0A192F] ring-1 ring-white/40'
-                              : 'border-slate-700/80 bg-[#0F172A] hover:border-slate-500'
+                              ? 'border-[#0A192F] bg-slate-50 ring-2 ring-[#0A192F]/15'
+                              : 'border-slate-200 bg-white hover:border-slate-300'
                           }`}
                         >
-                          <span className="text-[11px] font-bold text-slate-200">{slot.label}</span>
+                          <span className="text-[11px] font-bold text-[#0A192F]">{slot.label}</span>
                           <span className={`mt-1 h-2 w-full rounded-full ${st.bar}`} />
                           {slot.fromRealHistory && (
-                            <span className="mt-0.5 text-[9px] text-[#00C86B] font-bold">REAL</span>
+                            <span className="mt-0.5 text-[9px] text-[#0E9F6E] font-extrabold">REAL</span>
                           )}
                         </button>
                       );
@@ -538,10 +540,10 @@ export default function App() {
                   </div>
 
                   {selectedHour && (
-                    <div className="rounded-xl border border-slate-700 bg-[#0F172A] p-3.5 space-y-2.5">
+                    <div className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="text-base font-extrabold text-white">
+                          <span className="text-base font-extrabold text-[#0A192F]">
                             {selectedHour.label}
                           </span>
                           <span
@@ -552,20 +554,22 @@ export default function App() {
                             Demanda {LEVEL_STYLES[selectedHour.level].label}
                           </span>
                           {selectedHour.weatherNote && (
-                            <span className="text-xs text-sky-300">• {selectedHour.weatherNote}</span>
+                            <span className="text-xs font-semibold text-sky-700">
+                              • {selectedHour.weatherNote}
+                            </span>
                           )}
                         </div>
-                        <span className="text-xs text-[#5A6B7C]">Score {selectedHour.score}/100</span>
+                        <span className="text-xs font-semibold text-[#5A6B7C]">
+                          Score {selectedHour.score}/100
+                        </span>
                       </div>
 
-                      <p className="text-xs sm:text-sm text-slate-200">{selectedHour.reason}</p>
-                      <p className="text-xs text-[#00C86B] font-medium">
-                        Dica: {selectedHour.tip}
-                      </p>
+                      <p className="text-xs sm:text-sm text-[#0A192F]">{selectedHour.reason}</p>
+                      <p className="text-xs font-bold text-[#0E9F6E]">Dica: {selectedHour.tip}</p>
 
-                      <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-400">
-                          Como foi esse horário na prática? (salva no seu histórico):
+                      <div className="pt-2.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-[#5A6B7C]">
+                          Como foi esse horário na prática? (salva no histórico):
                         </span>
                         <div className="flex gap-1.5">
                           {(['alta', 'moderada', 'baixa'] as DemandLevel[]).map((lvl) => (
@@ -573,7 +577,7 @@ export default function App() {
                               key={lvl}
                               type="button"
                               onClick={() => handleRecordRealHour(selectedHour.hour, lvl)}
-                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition hover:opacity-90 ${LEVEL_STYLES[lvl].badge}`}
+                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition hover:opacity-85 ${LEVEL_STYLES[lvl].badge}`}
                             >
                               Foi {LEVEL_STYLES[lvl].label}
                             </button>
@@ -591,16 +595,16 @@ export default function App() {
                     return (
                       <div
                         key={w.range}
-                        className={`rounded-2xl border bg-[#1E293B] p-4 space-y-2 ${st.border}`}
+                        className={`rounded-2xl border bg-white p-4 space-y-2 shadow-sm ${st.border}`}
                       >
                         <div className="flex items-center justify-between">
-                          <span className="text-base font-extrabold text-white">{w.range}</span>
+                          <span className="text-base font-extrabold text-[#0A192F]">{w.range}</span>
                           <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${st.badge}`}>
                             {st.label}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-300">{w.reason}</p>
-                        <p className="text-xs font-medium text-[#00C86B]">
+                        <p className="text-xs text-[#5A6B7C]">{w.reason}</p>
+                        <p className="text-xs font-bold text-[#0E9F6E]">
                           Posicionamento: {w.positioningTip}
                         </p>
                       </div>
@@ -609,22 +613,24 @@ export default function App() {
                 </section>
 
                 {/* Resumo estratégico dos bairros */}
-                <section className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 space-y-3">
-                  <h2 className="text-sm font-bold text-white">Estratégia por Bairro</h2>
+                <section className="rounded-3xl border border-slate-200/90 bg-white p-5 space-y-3 shadow-sm">
+                  <h2 className="text-sm font-extrabold text-[#0A192F]">Estratégia por Bairro</h2>
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {result.neighborhoodInsights.map((b) => (
                       <div
                         key={b.neighborhood}
-                        className="rounded-xl border border-slate-700/80 bg-[#0F172A] p-3 space-y-1"
+                        className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-white">{b.neighborhood}</span>
-                          <span className="rounded-full bg-[#0E9F6E]/20 px-2 py-0.5 text-[10px] font-bold text-[#00C86B]">
+                          <span className="text-sm font-extrabold text-[#0A192F]">
+                            {b.neighborhood}
+                          </span>
+                          <span className="rounded-full bg-[#00C86B]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#0E9F6E]">
                             {b.bestPeriod}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#5A6B7C] font-medium">{b.profile}</p>
-                        <p className="text-xs text-slate-300">{b.tip}</p>
+                        <p className="text-[11px] text-[#5A6B7C] font-semibold">{b.profile}</p>
+                        <p className="text-xs text-[#0A192F]">{b.tip}</p>
                       </div>
                     ))}
                   </div>
@@ -634,26 +640,26 @@ export default function App() {
           </>
         ) : (
           <div className="space-y-5">
-            <section className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 space-y-3">
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
-                <History className="h-5 w-5 text-[#00C86B]" />
+            <section className="rounded-3xl border border-slate-200/90 bg-white p-5 space-y-3 shadow-sm">
+              <h2 className="text-base font-extrabold text-[#0A192F] flex items-center gap-2">
+                <History className="h-5 w-5 text-[#0E9F6E]" />
                 Histórico de Melhores Horários por Região
               </h2>
               <div className="relative">
-                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Search className="absolute left-3.5 top-3 h-4 w-4 text-[#5A6B7C]" />
                 <input
                   type="text"
                   value={historyFilter}
                   onChange={(e) => setHistoryFilter(e.target.value)}
                   placeholder="Filtrar por cidade, bairro ou cenário..."
-                  className="w-full rounded-xl border border-slate-700 bg-[#0F172A] pl-9 pr-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-[#00C86B] focus:outline-none"
+                  className="w-full rounded-2xl border border-slate-200 bg-[#F8FAFC] pl-10 pr-4 py-2.5 text-sm text-[#0A192F] placeholder-[#5A6B7C]/70 focus:border-[#00C86B] focus:bg-white focus:outline-none"
                 />
               </div>
             </section>
 
-            <section className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 space-y-3">
+            <section className="rounded-3xl border border-slate-200/90 bg-white p-5 space-y-3 shadow-sm">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-white">
+                <h3 className="text-sm font-extrabold text-[#0A192F]">
                   Registros Reais na Prática ({filteredRealHistory.length})
                 </h3>
                 {realHistory.length > 0 && (
@@ -663,7 +669,7 @@ export default function App() {
                       localStorage.removeItem('tc_real_history_v1');
                       setRealHistory([]);
                     }}
-                    className="flex items-center gap-1 text-xs text-rose-400 hover:underline"
+                    className="flex items-center gap-1 text-xs font-semibold text-rose-500 hover:underline"
                   >
                     <Trash2 className="h-3.5 w-3.5" /> Limpar registros
                   </button>
@@ -671,7 +677,7 @@ export default function App() {
               </div>
 
               {filteredRealHistory.length === 0 ? (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[#5A6B7C]">
                   Nenhum registro real ainda. Na aba Radar, toque em qualquer hora e marque se foi
                   Alta, Moderada ou Baixa para ensinar o sistema sobre sua região.
                 </p>
@@ -682,17 +688,17 @@ export default function App() {
                     return (
                       <div
                         key={item.id}
-                        className="rounded-xl border border-slate-700 bg-[#0F172A] p-3 flex items-center justify-between gap-2"
+                        className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3 flex items-center justify-between gap-2"
                       >
                         <div>
-                          <p className="text-xs font-bold text-white">
+                          <p className="text-xs font-extrabold text-[#0A192F]">
                             {item.city} • {item.hour.toString().padStart(2, '0')}h
                           </p>
-                          <p className="text-[11px] text-slate-400">
+                          <p className="text-[11px] text-[#5A6B7C]">
                             {SCENARIO_LABELS[item.scenario]}
                             {item.lowDemandSeason ? ' • Baixa Demanda' : ''}
                           </p>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-[11px] text-[#5A6B7C]">
                             {item.neighborhoods.join(', ')}
                           </p>
                         </div>
@@ -706,13 +712,13 @@ export default function App() {
               )}
             </section>
 
-            <section className="rounded-2xl border border-slate-800 bg-[#1E293B] p-4 space-y-3">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-[#00C86B]" />
+            <section className="rounded-3xl border border-slate-200/90 bg-white p-5 space-y-3 shadow-sm">
+              <h3 className="text-sm font-extrabold text-[#0A192F] flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-[#0E9F6E]" />
                 Regiões Estudadas Recentemente ({filteredAnalysisHistory.length})
               </h3>
               {filteredAnalysisHistory.length === 0 ? (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[#5A6B7C]">
                   Suas consultas de regiões aparecerão aqui automaticamente.
                 </p>
               ) : (
@@ -720,16 +726,16 @@ export default function App() {
                   {filteredAnalysisHistory.map((item) => (
                     <div
                       key={item.id}
-                      className="rounded-xl border border-slate-700 bg-[#0F172A] p-3.5 flex flex-wrap items-center justify-between gap-3"
+                      className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3.5 flex flex-wrap items-center justify-between gap-3"
                     >
                       <div className="space-y-1">
-                        <p className="text-sm font-bold text-white">
+                        <p className="text-sm font-extrabold text-[#0A192F]">
                           {item.neighborhoods.join(', ')}{' '}
-                          <span className="text-xs font-normal text-slate-400">
+                          <span className="text-xs font-medium text-[#5A6B7C]">
                             ({item.city} • {SCENARIO_LABELS[item.scenario]})
                           </span>
                         </p>
-                        <p className="text-xs text-[#00C86B] font-semibold">
+                        <p className="text-xs font-bold text-[#0E9F6E]">
                           Melhores janelas: {item.bestWindows.join(' • ')}
                         </p>
                       </div>
@@ -743,7 +749,7 @@ export default function App() {
                           setResult(item.result);
                           setTab('radar');
                         }}
-                        className="rounded-xl border border-[#00C86B]/40 bg-[#00C86B]/10 px-3 py-1.5 text-xs font-bold text-[#00C86B] hover:bg-[#00C86B] hover:text-[#0A192F] transition"
+                        className="rounded-xl border border-[#00C86B]/40 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-[#0E9F6E] hover:bg-[#00C86B] hover:text-white transition"
                       >
                         Abrir Análise
                       </button>

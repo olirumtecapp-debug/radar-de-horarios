@@ -8,12 +8,12 @@
   --color-dark: #0A192F;
   --color-warning: #FFA000;
   --color-muted: #5A6B7C;
-  --color-bg-dark: #0F172A;
-  --color-card-dark: #1E293B;
+  --color-bg-light: #F8FAFC;
+  --color-card-light: #FFFFFF;
 }
 
 body {
-  background-color: var(--color-bg-dark);
-  color: #f1f5f9;
+  background-color: var(--color-bg-light);
+  color: var(--color-dark);
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
